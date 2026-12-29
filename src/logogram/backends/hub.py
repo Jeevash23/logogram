@@ -115,6 +115,7 @@ def resolve(model_id: str, revision: str | None) -> RepoFiles:
             cached = cached_snapshot(model_id, revision)
             if cached is not None:
                 sha, path = cached
+                _refuse_broken_links(path)
                 files = _select_files(
                     [(p.name, p.stat().st_size) for p in path.iterdir() if p.is_file()]
                 )
@@ -125,6 +126,8 @@ def resolve(model_id: str, revision: str | None) -> RepoFiles:
                     n_params=count_stored_values(path, weights),
                     gated=False,
                 )
+            for path in _cached_folders(model_id, revision):
+                _refuse_broken_links(path)
             raise BackendError(
                 f"Couldn't reach Hugging Face, and {model_id} isn't in your local cache. "
                 "Connect to the internet to download it once."
@@ -209,6 +212,32 @@ def cached_snapshot(model_id: str, revision: str | None) -> tuple[str, Path] | N
     return None if found is None else (found[0], found[1].parent)
 
 
+def _cached_folders(model_id: str, revision: str | None) -> list[Path]:
+    """The model's folder in the Hugging Face cache and its snapshots, whole or not (only the
+    snapshot of ``revision`` when that is a commit)."""
+    from huggingface_hub import constants
+    from huggingface_hub.file_download import repo_folder_name
+
+    repo = Path(constants.HF_HUB_CACHE) / repo_folder_name(repo_id=model_id, repo_type="model")
+    snapshots = repo / "snapshots"
+    commits = sorted(snapshots.iterdir()) if snapshots.is_dir() else []
+    if re.fullmatch("[0-9a-f]{40}", revision or ""):
+        commits = [d for d in commits if d.name == revision]
+    return [repo, *commits]
+
+
+def _refuse_broken_links(folder: Path) -> None:
+    """Refuse a cached model whose files are links to a drive that isn't there: they would read
+    as a model without weights."""
+    files = folder.iterdir() if folder.is_dir() else ()
+    needed = [p for p in files if p.name == "config.json" or ".safetensors" in p.suffixes]
+    if any(p.is_symlink() and not p.exists() for p in (folder, *needed)):
+        raise BackendError(
+            "The cached weights of this model point to a file that is not there. Plug in the "
+            "drive that holds them, or go online to download them again."
+        )
+
+
 def cached_file(
     repo_id: str, filename: str, revision: str | None, repo_type: str = "model"
 ) -> tuple[str, Path] | None:
@@ -249,6 +278,7 @@ def validate_local_weights(folder: Path) -> None:
         raise BackendError(
             "Adapter checkpoints are not supported. Choose a complete base or merged model published as safetensors, without a separate adapter configuration."
         )
+    _refuse_broken_links(folder)
     single = folder / "model.safetensors"
     index = folder / "model.safetensors.index.json"
     if single.is_file():
