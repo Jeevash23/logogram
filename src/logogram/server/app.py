@@ -2635,7 +2635,8 @@ def create_app(
         spec = Spec.from_path(project.readable(project.run_dir(run_id) / "spec.json"))
         if spec.execution.microbatch_size is not None:
             raise ValueError(
-                "This run used pipeline microbatches. Choose Distributed replay under Evidence → Research notes to select local devices."
+                "This run was split into pipeline microbatches. Open its results and choose "
+                "More → Distributed replay…"
             )
         job = state.run_spec_job(spec, derived_from={"run": run_id, "kind": "rerun"})
         return {"run_id": job.run_id, "job": job.to_dict()}

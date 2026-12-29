@@ -355,7 +355,7 @@ def test_a_distributed_replay_records_its_source_and_what_it_changed(
     runs = len(project.list_runs())
     for route, sent, says in (
         ("robustness", {"dtype": "bfloat16"}, "pipeline microbatches"),
-        ("rerun", {}, "pipeline microbatches"),
+        ("rerun", {}, "More → Distributed replay…"),
         ("verify", {"circuit": True, "top": 1}, "pipeline microbatches"),
     ):
         refused = client.post(f"/api/runs/{replay.id}/{route}", json=sent)
