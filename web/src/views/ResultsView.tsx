@@ -10,6 +10,7 @@ import { divergingScale, niceBound, SCALE_FLOOR, type ColorScale, type ResolvedT
 import { ago, capitalize, ci, count, duration, num, pct, plural, qText, shortRevision, signed } from "../lib/format";
 import { modelName, siteValue, useActiveRun, useArchitecture, useRunProfile } from "../lib/hooks";
 import { findSite, gridKey, layoutTitle, queryHeadsText, selectionOfSite, siteGrid, type Selection } from "../lib/sites";
+import { baselineWarning } from "../lib/thresholds";
 import { metricWords } from "../lib/metrics";
 import { baselineText, chatTemplateText, experimentText, graphText, layersText, measureOf, measureWords, positionText, readoutText, receiverLabel, saeWritesText, sharesKeys } from "../lib/spec";
 import { useStore } from "../store/app";
@@ -108,9 +109,15 @@ export function ResultsView() {
   // A probe's values are accuracies: the most accurate, not the largest in size. A learned
   // subspace run is about its learned subspaces, beside the whole site and a random subspace.
   const accuracy = layout?.kind === "probe";
+  const value = accuracy || layout?.kind === "site_sets" || layout?.kind === "edges" ? "effect" : metric;
   const strongest = resultList
-    .filter((x) => x.effect.mean !== null && !x.variant?.control && (layout?.kind !== "das" || x.variant?.subspace === "learned"))
-    .sort((a, b) => (accuracy ? (b.effect.mean ?? 0) - (a.effect.mean ?? 0) : Math.abs(b.effect.mean ?? 0) - Math.abs(a.effect.mean ?? 0)))[0];
+    .filter(x => siteValue(x, value) !== null && !x.variant?.control && (layout?.kind !== "das" || x.variant?.subspace === "learned"))
+    .sort((a, b) => accuracy ? (b.effect.mean ?? 0) - (a.effect.mean ?? 0)
+      : Math.abs(b[value].mean ?? 0) - Math.abs(a[value].mean ?? 0))[0];
+  const chosen = selectedSite && !accuracy ? run.results[selectedSite.index] : null;
+  const shown = chosen ?? strongest;
+  const estimate = shown?.[value];
+  const warning = summary && baselineWarning(summary.warnings);
   const held = summary?.features?.reported_on;
   const frozen = spec?.scope.kind === "sites" ? spec.scope.report_on : null;
   const provenance = [
@@ -120,7 +127,7 @@ export function ResultsView() {
   ].filter(Boolean).join(" · ");
 
   return (
-    <div className={s.view}>
+    <div className={`${s.view} ${r.results}`}>
       <div className={r.hero}>
         <Logogram
           seed={run.id}
@@ -259,6 +266,9 @@ export function ResultsView() {
       </p>}
       {held && <p className={r.sample}>Selected on {summary?.features?.chosen_on?.length} prompts · estimated on {held.length} others. Verification keeps the original discovery order and the same reporting prompts.</p>}
       {frozen && <details className={r.sample}><summary>{frozen.length} frozen prompt rows · Show dataset indices</summary>{frozen.join(", ")}</details>}
+      {warning && <div role="note" className={r.warning}><strong>Check the baseline. </strong>{warning}
+        {metric === "effect" && <Button variant="ghost" size="small" onClick={() => useStore.setState({ mapMetric: "delta" })}>Show raw change</Button>}
+      </div>}
       {summary && (
         <dl className={r.figures} aria-label="The run at a glance">
           {summary.acdc ? (
@@ -421,14 +431,20 @@ export function ResultsView() {
               </dd>
             </div>
           )}
-          {strongest && !summary.probe && (
+          {shown && estimate && !summary.probe && (
             <div className={r.wide}>
-              <dt>{attribution ? "Largest direct effect" : summary.acdc ? "Largest change when removed" : layout?.kind === "das" ? "Strongest learned subspace" : "Strongest effect"}</dt>
+              <dt>{chosen ? (value === "delta" ? "Selected raw change" : "Selected effect") : value === "delta" ? "Largest raw change" : attribution ? "Largest direct effect" : summary.acdc ? "Largest change when removed" : layout?.kind === "das" ? "Strongest learned subspace" : "Strongest effect"}</dt>
               <dd className="figure">
-                <button type="button" className={r.figureLink} onClick={() => select(selectionOfSite(strongest))}>
-                  <span className={r.swatch} style={{ background: color(siteValue(strongest, metric) ?? 0) }} aria-hidden="true" />
-                  {strongest.label} <span className={r.figureValue}>{signed(strongest.effect.mean, 2)}</span>
+                <button type="button" className={r.figureLink} onClick={() => select(selectionOfSite(shown))}>
+                  <span className={r.swatch} style={{ background: color(siteValue(shown, value) ?? 0) }} aria-hidden="true" />
+                  {shown.label} <span className={r.figureValue}>{signed(estimate.mean, 2)}</span>
                 </button>
+                <span className={r.interval}>
+                  {estimate.lo != null && estimate.hi != null
+                    ? `${run.ciLevel}% CI ${ci(estimate.lo, estimate.hi, 2)}${estimate.lo <= 0 && estimate.hi >= 0 ? " · includes zero" : ""}`
+                    : "Interval unavailable"}
+                  {measureOf(spec?.experiment) === "intervention" && shown.patched_logit_diff != null && <> · {shown.sign_flips}/{shown.n} preference flips</>}
+                </span>
               </dd>
             </div>
           )}
@@ -574,7 +590,7 @@ export function ResultsView() {
       {run.detail?.continuations && <Continuations data={run.detail.continuations} selectedRow={selectedSite?.row ?? null} />}
       {summary && <Corrections summary={summary} />}
 
-      {summary?.warnings.map((w) => (
+      {summary?.warnings.filter(w => w !== warning).map((w) => (
         <Callout key={w} title="Note">
           {w}
         </Callout>

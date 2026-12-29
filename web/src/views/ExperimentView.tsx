@@ -98,6 +98,25 @@ export function ExperimentView() {
 
   const frozen = form.scope.kind === "sites" ? form.scope.report_on : null;
   const n = frozen?.length ?? (dataset ? Math.min(dataset.n, form.limit ?? dataset.n) : 0);
+  const [mode, setMode] = useState<"guided" | "advanced">(() => {
+    try { return localStorage.getItem("logogram.setup") === "guided" ? "guided" : "advanced"; }
+    catch { return "advanced"; }
+  });
+  const [step, setStep] = useState(0);
+  const steps = [
+    ["Method", "What question do you want to answer? Start with activation patching to locate a causal contribution."],
+    ["Sites", "Choose where to intervene. A head sweep tests each head separately."],
+    ["Measurement", "Choose how to score the answer. Use a baseline gate to require the expected behavior before running."],
+    ["Statistics", "Choose the sampling unit and uncertainty budget. Prompts from the same template may share errors."],
+    ["Inputs", "Check the model, dataset, prompt count and tokenization. Review the run summary before starting."],
+  ];
+  const guided = mode === "guided";
+  const go = (i: number) => {
+    setStep(i);
+    const target = document.getElementById("setup-steps");
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "start" });
+  };
   const arch = model.info ?? null;
   const noBos = model.info?.extra?.bos === false;
   const rows =
@@ -135,6 +154,11 @@ export function ExperimentView() {
           </p>
         </div>
         <div className={s.headActions}>
+          <Segmented label="Setup mode" value={mode} options={[{ value: "guided", label: "Guided" }, { value: "advanced", label: "Advanced" }]}
+            onChange={value => {
+              setMode(value);
+              try { localStorage.setItem("logogram.setup", value); } catch { /* session only */ }
+            }} />
           <FormHistoryButtons />
           <Button
             variant="ghost"
@@ -151,11 +175,19 @@ export function ExperimentView() {
 
       <div className={e.layout}>
       <div className={e.form}>
+        {guided && <nav aria-label="Experiment steps" id="setup-steps" tabIndex={-1} className={e.steps}>
+          <div className={s.headActions}>
+            {steps.map(([name], i) => <Button key={name} size="small" variant={step === i ? "primary" : "ghost"}
+              aria-current={step === i ? "step" : undefined} onClick={() => setStep(i)}>{i + 1}. {name}</Button>)}
+          </div>
+          <p aria-live="polite">{steps[step][1]}</p>
+        </nav>}
         {frozen && <div className={e.text}>Frozen sample · {plural(frozen.length, "prompt")} from the original dataset.
           <Button size="small" variant="ghost" onClick={() => {
             if (form.scope.kind === "sites") setForm({ scope: { ...form.scope, report_on: null } });
           }}>Use all eligible prompts</Button>
         </div>}
+        <div className={e.intro} hidden={guided && step !== 0}>
         {form.predictions && <section className={e.section} aria-label="Included prediction diagnostic">
           <h2 className={e.sectionTitle}>Layer prediction diagnostic</h2>
           <p className={s.small}>{form.predictions.method === "tuned_lens" ? `Tuned lens ${form.predictions.lens?.name ?? ""}` : "Final-norm logit lens"} · {form.predictions.which} prompt {form.predictions.prompt_index} · {form.predictions.position.kind === "last" ? "last token" : `token index ${form.predictions.position.index}`} · top {form.predictions.top_k} tokens. Saved as predictions.json beside this run’s intervention results.</p>
@@ -176,8 +208,9 @@ export function ExperimentView() {
             placeholder="Hypothesis, context, links"
           />
         </Field>
+        </div>
 
-        <section className={e.section}>
+        <section className={e.section} hidden={guided && step !== 0}>
           <h2 className={e.sectionTitle}>Method</h2>
           <Choices
             label="Method"
@@ -260,7 +293,7 @@ export function ExperimentView() {
           )}
         </section>
 
-        <section className={e.section}>
+        <section className={e.section} hidden={guided && step !== 1}>
           <h2 className={e.sectionTitle}>What to sweep</h2>
           <ScopeEditor
             method={form.kind}
@@ -279,7 +312,7 @@ export function ExperimentView() {
           />
         </section>
 
-        <section className={e.section}>
+        <section className={e.section} hidden={guided && step !== 2}>
           <h2 className={e.sectionTitle}>Metric</h2>
           {form.kind === "probe" ? (
             <p className={s.small}>
@@ -292,13 +325,13 @@ export function ExperimentView() {
         </section>
 
         {form.kind !== "probe" && (
-          <section className={e.section}>
+          <section className={e.section} hidden={guided && step !== 2}>
             <h2 className={e.sectionTitle}>Gate</h2>
             <GateSettings gate={form.gate} onChange={(gate) => setForm({ gate })} />
           </section>
         )}
 
-        <section className={e.section}>
+        <section className={e.section} hidden={guided && step !== 3}>
           <h2 className={e.sectionTitle}>Statistics and execution</h2>
           <div className={s.grid4}>
             <Field label="Bootstrap resamples">
@@ -321,7 +354,7 @@ export function ExperimentView() {
           <ClusterChooser cluster={form.cluster} cross={form.cross} facts={facts} onChange={(cluster) => setForm({ cluster, ...(cluster === null || cluster === form.cross ? { cross: null } : {}) })} onCross={(cross) => setForm({ cross })} />
         </section>
 
-        <section className={e.section}>
+        <section className={e.section} hidden={guided && step !== 4}>
           <h2 className={e.sectionTitle}>Data and model</h2>
           <dl className={s.kv}>
             <dt>Prompts</dt>
@@ -386,6 +419,12 @@ export function ExperimentView() {
           />
         </section>
 
+        {guided && <div className={s.headActions}>
+          {step > 0 && <Button onClick={() => go(step - 1)}>Previous step</Button>}
+          {step < steps.length - 1 ?
+            <Button onClick={() => go(step + 1)}>Next · {steps[step + 1][0]}</Button> :
+            <Button onClick={() => document.getElementById("run-summary")?.focus()}>Review experiment</Button>}
+        </div>}
       </div>
       <RunSummary
         spec={refusal ? null : spec}

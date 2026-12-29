@@ -248,3 +248,8 @@
     padding: 6px 0 8px;
   }
 }
+
+@media (max-height: 820px) {
+  .workbench { --header-h: 48px; }
+  .subbar, .tabs { min-height: 38px; }
+}

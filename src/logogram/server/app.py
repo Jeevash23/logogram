@@ -973,6 +973,22 @@ def create_app(
         """The bundled examples, and whether each has been copied into the projects folder."""
         return list_examples(default_projects_parent())
 
+    @app.post("/api/projects/induction-toy", response_model=M.ProjectInfo)
+    def induction_toy() -> dict[str, Any]:
+        """Create the local induction exercise once. Reopen the user's copy unchanged."""
+        from logogram.project import PROJECT_FILE
+        from logogram.toys import get_toy, write_toy
+
+        folder = default_projects_parent() / get_toy("induction").model_name
+        if folder.is_symlink():
+            raise ProjectError("The induction toy folder is a link. Choose a separate folder.")
+        if (folder / PROJECT_FILE).exists():
+            project = Project.open(folder)
+            if getattr(project.meta, "toy", None) != "induction":
+                raise ProjectError("Another project already uses the induction toy folder.")
+            return _enter(project)
+        return _enter(write_toy("induction", folder).project)
+
     @app.post("/api/projects/example", response_model=M.ProjectInfo)
     def example(body: OpenExample | None = None) -> dict[str, Any]:
         """Copy an example into the projects folder (once) and open it; a copy is never

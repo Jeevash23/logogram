@@ -106,6 +106,23 @@ export function ModelDialog() {
     api.system().then(setSystem, () => undefined);
   }, [open]);
 
+  // The induction starter already knows the exact local checkpoint. Preselect
+  // it once per visit and still let the user review settings before loading.
+  const starter = savedRef?.source === "local" && savedRef.id === "toy-induction" ? savedRef : null;
+  const selectedStarter = useRef(false);
+  useEffect(() => {
+    if (!open) { selectedStarter.current = false; return; }
+    if (!starter || selectedStarter.current || !locals.some(m => m.sha256 === starter.sha256)) return;
+    selectedStarter.current = true;
+    setChoice(LOCAL + starter.sha256);
+    setDtype(starter.dtype);
+    setDevice(starter.device);
+    setProcessWeights(starter.process_weights);
+  }, [open, starter, locals]);
+  const starterReady = starter && model.state === "ready" && local?.sha256 === starter.sha256 &&
+    model.info?.sha256 === starter.sha256 && model.info?.dtype === dtype &&
+    model.info?.process_weights === processWeights && device === starter.device;
+
   // A folder added: list it, and choose it.
   const addStatus = addJob?.status;
   useEffect(() => {
@@ -226,13 +243,17 @@ export function ModelDialog() {
           <Button variant="ghost" onClick={() => useStore.setState({ modelDialogOpen: false })}>
             Close
           </Button>
-          <Button
+          {starterReady ? (
+            <Button variant="primary" onClick={() => useStore.setState({ modelDialogOpen: false })}>
+              Return to experiment
+            </Button>
+          ) : <Button
             variant="primary"
             onClick={load}
             disabled={!id || loading || busy || deviceProblem !== null || est?.verdict === "wont_fit" || estimate?.supported === false}
           >
             {loading ? "Loading…" : "Load"}
-          </Button>
+          </Button>}
         </>
       }
     >

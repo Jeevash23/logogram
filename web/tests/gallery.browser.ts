@@ -113,3 +113,10 @@ test("a run's notes are read beside its result, and in its methods", async ({ pa
   expect(readFileSync(path, "utf8")).toContain(`Notes saved with the spec: ${expectation}`);
   expect(errors).toEqual([]);
 });
+
+test("the offline starter opens the head patching exercise and offers the toy model", async ({ page }) => {
+  await page.getByRole("button", { name: "All projects" }).click();
+  await page.getByRole("button", { name: "Open induction toy" }).click();
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Which heads restore the answer?");
+  await expect(page.getByText(/Load toy-induction from Local models/)).toBeVisible();
+});

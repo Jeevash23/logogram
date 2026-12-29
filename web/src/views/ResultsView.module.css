@@ -450,6 +450,28 @@
 .leftOut li + li {
   margin-top: 2px;
 }
+
+.interval, .sample, .warning {
+  display: block;
+  font: 500 var(--text-xs)/1.45 var(--font);
+  letter-spacing: normal;
+  color: var(--muted);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sample summary { cursor: pointer; }
+.warning { border-left: 2px solid var(--text); padding-left: 10px; color: var(--text); }
+@media (max-height: 820px) {
+  .results { gap: 12px; padding: 14px 20px 26px; }
+  .results .title { font-size: 30px; }
+  .glyph { width: 58px; height: 58px; }
+  .hero { gap: 2px 14px; }
+  .heroText { gap: 3px; }
+  .heroActions { padding-top: 4px; }
+  .results .figures > div { padding-block: 6px; }
+  .results .figures dd { font-size: 22px; }
+}
+
 .candidates {
   display: grid;
   gap: 8px;

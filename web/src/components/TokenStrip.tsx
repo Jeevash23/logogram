@@ -12,14 +12,14 @@ import s from "./TokenStrip.module.css";
 const EXPANDED_KEY = "logogram.tokensShown";
 
 /** Whether the tokens are shown: as this viewer last left them, else unless the window is short. */
-function initiallyExpanded(): boolean {
+function initialChoice(): boolean | null {
   try {
     const stored = localStorage.getItem(EXPANDED_KEY);
     if (stored !== null) return stored === "1";
   } catch {
     /* storage unavailable: use the default */
   }
-  return window.innerHeight >= 760;
+  return null;
 }
 
 export function TokenStrip() {
@@ -32,7 +32,15 @@ export function TokenStrip() {
   const context = useAnalysisContext();
   const [data, setData] = useState<TokenStripData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [expanded, setExpandedState] = useState(initiallyExpanded);
+  const [choice, setExpandedState] = useState(initialChoice);
+  const view = useStore(st => st.view);
+  const [height, setHeight] = useState(window.innerHeight);
+  useEffect(() => {
+    const resize = () => setHeight(window.innerHeight);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  const expanded = choice ?? (height >= (view === "results" || view === "experiment" ? 820 : 760));
   const setExpanded = (next: boolean) => {
     setExpandedState(next);
     try {
@@ -86,7 +94,7 @@ export function TokenStrip() {
         <div className={s.nav}>
           <Button size="small" variant="ghost" icon="chevronLeft" aria-label={singleKeys ? "Previous prompt ([)" : "Previous prompt"} disabled={index === 0} onClick={() => setIndex(index - 1)} />
           <span className={s.counter}>
-            Prompt <strong>{index}</strong> <span className={s.of}>of {context.n}</span>
+            Prompt <strong title={`Dataset index ${index}`}>{index + 1}</strong> <span className={s.of}>of {context.n}</span>
           </span>
           <Button size="small" variant="ghost" icon="chevronRight" aria-label={singleKeys ? "Next prompt (])" : "Next prompt"} disabled={index >= context.n - 1} onClick={() => setIndex(index + 1)} />
         </div>

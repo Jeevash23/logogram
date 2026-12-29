@@ -76,7 +76,7 @@ export function RunSummary({
   const showFloor = spec && sites && n > 1 && bootstrap < minimum &&
     !["probe", "das", "steering", "acdc", "edge_attribution"].includes(method);
   return (
-    <section className={e.panel} aria-labelledby={titleId}>
+    <section id="run-summary" tabIndex={-1} className={e.panel} aria-labelledby={titleId}>
       <h2 id={titleId} className={e.panelTitle}>
         {spec ? "Ready to run" : "Not ready to run"}
       </h2>

@@ -15,6 +15,10 @@ What changed in each version of Logogram.
   controls and a second corruption, plus a direct Transformers check on the bundled task.
 - The IOI example uses 10,000 bootstrap draws. Configure and saved results flag insufficient
   Holm resolution. Sweeps distinguish uncertain direction from overlapping same-sign intervals.
+- Open the induction toy from the gallery for an offline experiment with two planted heads.
+  The model dialog preselects its saved checkpoint and offers a way back once it loads.
+- Guided setup, compact results, visible weak-baseline warnings, intervals and preference
+  flips next to the top estimate. The prompt counter starts at one. Dataset indices stay zero-based.
 
 ## 0.8.0 (2026-11-26)
 

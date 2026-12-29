@@ -48,6 +48,23 @@ export function ExampleGallery({ onOpen, disabled }: { onOpen?: () => void; disa
     if (walkThrough) startTour();
   };
 
+  const openToy = async () => {
+    setOpening("induction");
+    onOpen?.();
+    const st = useStore.getState();
+    const project = await st.guard(api.openInductionToy);
+    setOpening(null);
+    if (!project) return;
+    await st.enterProject(project, "which-heads");
+    const current = useStore.getState();
+    if (current.project?.session_id === project.session_id && current.model.info?.id !== "toy-induction") {
+      current.notify("Load toy-induction from Local models to test the two planted heads.", "info", {
+        persist: true,
+        action: { label: "Choose model", run: () => useStore.setState({ modelDialogOpen: true }) },
+      });
+    }
+  };
+
   const lead = (
     <p className={s.lead}>
       Experiments on GPT-2 small whose results can be read against the papers that found them. Each opens as a project
@@ -67,6 +84,18 @@ export function ExampleGallery({ onOpen, disabled }: { onOpen?: () => void; disa
   }
   return (
     <>
+      <div className={s.starter}>
+        <div className={s.body}>
+          <h3 className={s.name}>Try a circuit with a known answer</h3>
+          <p className={s.method}>
+            Find the two heads that let a tiny model copy a pattern. Adds toy-induction to Local models
+            on first use. No download needed.
+          </p>
+        </div>
+        <Button onClick={() => void openToy()} disabled={disabled || opening !== null}>
+          {opening === "induction" ? "Opening…" : "Open induction toy"}
+        </Button>
+      </div>
       {lead}
       <ul className={s.list} aria-label="Examples">
         {examples.map((example) => {

@@ -175,7 +175,7 @@
 }
 
 /* Narrow: the workspaces take their own row. */
-@media (max-width: 900px) {
+@media (max-width: 779px) {
   .bar {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
@@ -202,4 +202,9 @@
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
+}
+
+@media (min-width: 780px) and (max-width: 960px) {
+  .bar { gap: 4px; padding-inline: 6px; }
+  .workspace { padding-inline: 9px; gap: 4px; }
 }

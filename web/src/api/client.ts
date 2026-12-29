@@ -276,6 +276,7 @@ export const api = {
     request<RecentProject[]>("DELETE", `/api/projects?path=${encodeURIComponent(path)}&name=${encodeURIComponent(name)}`),
   examples: () => get<ExampleInfo[]>("/api/examples"),
   /** Copy a bundled example into the projects folder, once, and open it (a copy is never replaced). */
+  openInductionToy: () => post<ProjectInfo>("/api/projects/induction-toy", {}),
   openExample: (example: string) => post<ProjectInfo>("/api/projects/example", { example }),
   closeProject: () => post<{ ok: boolean }>("/api/projects/close"),
   project: () => get<ProjectInfo>("/api/project"),

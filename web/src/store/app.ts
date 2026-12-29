@@ -306,7 +306,7 @@ interface Store {
   dismiss: (id: number) => void;
   guard: <T>(fn: () => Promise<T>) => Promise<T | undefined>;
 
-  enterProject: (project: ProjectInfo) => Promise<void>;
+  enterProject: (project: ProjectInfo, starterDraft?: string) => Promise<void>;
   leaveProject: () => void;
   refreshProject: () => Promise<void>;
   refreshRuns: () => Promise<void>;
@@ -635,7 +635,7 @@ export const useStore = create<Store>((set, get) => ({
     }
   },
 
-  enterProject: async (project) => {
+  enterProject: async (project, starterDraft) => {
     if (get().project?.session_id === project.session_id) return;
     const seq = ++projectSeq;
     lastEdit = null;
@@ -696,7 +696,8 @@ export const useStore = create<Store>((set, get) => ({
     // This server's run, which streams here; one in another process doesn't.
     const running = runs.find((r) => r.status === "running" && !r.elsewhere);
     const finished = runs.find((r) => r.status === "finished");
-    const draft = runs.find((r) => r.status === "draft");
+    const draft = runs.find((r) => r.status === "draft" && r.id === starterDraft)
+      ?? runs.find((r) => r.status === "draft");
     if (running) set((s) => ({ live: { ...s.live, [running.id]: s.live[running.id] ?? emptyLive(running.id) } }));
     if (wanted?.compare && runOf(wanted.compare[0]) && runOf(wanted.compare[1])) set({ compareIds: wanted.compare });
     if (wanted?.sweep) set({ sweepId: wanted.sweep });

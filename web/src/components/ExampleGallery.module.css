@@ -1,4 +1,18 @@
 /* The bundled examples: a ruled list, one example per row, its action at the end of the row. */
+.starter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 10px 0 16px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+
+.starter .body {
+  flex: 1 1 290px;
+}
+
 .lead {
   color: var(--muted);
   font-size: var(--text-sm);

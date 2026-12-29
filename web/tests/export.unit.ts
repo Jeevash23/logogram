@@ -61,7 +61,9 @@ async function figureLines(detail: RunDetail): Promise<string[]> {
 }
 
 test("a figure names a local model by its files, the chat template the prompts were read in, and how far a stopped run got", async () => {
-  const lines = await figureLines(run(spec, summary));
+  const warning = "The mean clean–corrupt gap is small. The normalized effects are unreliable.";
+  const lines = await figureLines(run(spec, { ...summary, warnings: [warning] }));
+  expect(lines).toContain(warning);
   expect(lines).toContain("my-chat-model, local files aaaaaaaaaaaa · float32 · n = 8");
   expect(lines).toContain(
     "Prompts in the chat template, as the person's message (template SHA-256 bbbbbbbbbbbb) · batch 64 · 95% CI, 1000 resamples, seed 0",

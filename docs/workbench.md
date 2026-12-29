@@ -11,6 +11,12 @@ what an intervention changes and the cell you have chosen to change, as a figure
 would. Green means a loaded model. Effects use a diverging cobalt to amber scale, always with its
 legend, and nothing else does.
 
+For a first experiment without a download, choose **All projects → Open induction toy**.
+Load **toy-induction** from Local models, then run **Which heads restore the answer?**.
+Two heads are wired to copy the pattern. Each should restore the full gap on its own,
+and the other heads should have effects near zero. This tests the measurement on a known
+circuit. Open the GPT-2 examples to investigate a trained model.
+
 ## Explore: look inside the model
 
 * **Model** draws the model map with the model's real dimensions: one row per layer, from layer
