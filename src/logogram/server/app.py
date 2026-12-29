@@ -2828,9 +2828,12 @@ def create_app(
 
     @app.get("/api/compare", response_model=M.Comparison)
     def compare(a: str, b: str) -> dict[str, Any]:
-        from logogram.compare import compare_runs
+        from logogram.compare import PositionsDiffer, compare_runs
 
-        return compare_runs(state.require_project(), a, b)
+        try:
+            return compare_runs(state.require_project(), a, b)
+        except PositionsDiffer as exc:  # nothing is wrong: the app shows it as a note
+            raise Conflict(str(exc)) from exc
 
     @app.post("/api/jobs/cancel", response_model=M.CancelOut)
     async def cancel() -> dict[str, Any]:

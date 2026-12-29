@@ -24,12 +24,16 @@ from typing import Any
 import numpy as np
 
 from logogram.schema import Manifest
-from logogram.spec import Spec
+from logogram.spec import Spec, describe_position
 from logogram.stats import paired_difference, resample_counts, spearman
 
 
 class CompareError(ValueError):
     pass
+
+
+class PositionsDiffer(CompareError):
+    """Two runs over the same components at different positions: no site is in both."""
 
 
 def site_key(site: dict[str, Any]) -> tuple[Any, ...]:
@@ -47,6 +51,49 @@ def site_key(site: dict[str, Any]) -> tuple[Any, ...]:
     # A neuron site also names its neuron (other sites' keys are as they always were).
     neuron = site.get("neuron")
     return key if neuron is None else (*key, neuron)
+
+
+def _where(spec: Spec, sites: list[dict[str, Any]]) -> str:
+    """What a run does and where, in words: "intervenes at all positions"."""
+    kind = spec.experiment.kind
+    if kind in ("direct_logit_attribution", "probe"):
+        verb = "reads"
+    elif kind in ("attribution_patching", "edge_attribution"):
+        verb = "estimates patching at"
+    else:
+        verb = "intervenes at"
+    position = getattr(spec.scope, "position", None)
+    if position is not None:
+        return f"{verb} {describe_position(position)}"
+    keys = {s["position_key"] for s in sites}
+    if len(keys) > 1:
+        return f"{verb} several positions"
+    key = keys.pop()
+    return f"{verb} {dict(all='all positions', last='the last token').get(key, f'position {key}')}"
+
+
+def _positions_differ(
+    summary_a: dict[str, Any], summary_b: dict[str, Any], spec_a: Spec, spec_b: Spec
+) -> str | None:
+    """For two runs that share no site, whether that is only because of their positions, in words
+    for the reader."""
+
+    def components(summary: dict[str, Any]) -> list[tuple[tuple[Any, ...], dict[str, Any]]]:
+        sites = (s for s in summary["sites"] if not s.get("edge"))
+        return [(site_key({**s, "position_key": None}), s) for s in sites]
+
+    a, b = components(summary_a), components(summary_b)
+    shared = {k for k, _ in a} & {k for k, _ in b}
+    if not shared:
+        return None
+    where_a = _where(spec_a, [s for k, s in a if k in shared])
+    where_b = _where(spec_b, [s for k, s in b if k in shared])
+    if where_a == where_b:
+        return None
+    return (
+        f"Both runs cover the same components at different positions. A {where_a} and B "
+        f"{where_b}, so no difference is computed."
+    )
 
 
 def _excludes_zero(effect: dict[str, Any]) -> bool:
@@ -191,6 +238,10 @@ def compare_summaries(
         and sites_b[k]["effect"]["mean"] is not None
     ]
     if not common:
+        if spec_a is not None and spec_b is not None and not sites_a.keys() & sites_b.keys():
+            positions = _positions_differ(summary_a, summary_b, spec_a, spec_b)
+            if positions is not None:
+                raise PositionsDiffer(positions)
         raise CompareError(
             "These runs share no sites (for example a head sweep and a layer × position sweep), "
             "so they can't be compared."

@@ -639,3 +639,24 @@ def test_the_server_log_is_quiet_unless_verbose(tmp_path):
         root.setLevel(saved[1])
         logging.getLogger("logogram").setLevel(saved[2])
         uvicorn_log.setLevel(saved[3])
+
+
+def test_compare_says_when_only_the_positions_differ(server, project, tiny_backend, spec_factory):
+    _, client = server
+    everywhere = run_spec(spec_factory(), project, backend=tiny_backend)
+    direct = {"kind": "direct_logit_attribution", "prompts": "clean"}
+    last = {"kind": "heads", "position": {"kind": "last"}}
+    read = run_spec(spec_factory(experiment=direct, scope=last), project, backend=tiny_backend)
+    assert read.status == "finished", read.manifest
+    says = (
+        "Both runs cover the same components at different positions. A intervenes at all "
+        "positions and B reads the last token, so no difference is computed."
+    )
+    client.post("/api/projects/open", json={"path": str(project.root)})
+    answer = client.get("/api/compare", params={"a": everywhere.run_id, "b": read.run_id})
+    assert (answer.status_code, answer.json()["error"]) == (409, says)
+    # Runs over different kinds of site still share nothing.
+    streams = {"kind": "layer_position", "site": "resid_pre", "positions": "each"}
+    other = run_spec(spec_factory(scope=streams), project, backend=tiny_backend)
+    answer = client.get("/api/compare", params={"a": everywhere.run_id, "b": other.run_id})
+    assert answer.status_code == 400 and "share no sites" in answer.json()["error"]

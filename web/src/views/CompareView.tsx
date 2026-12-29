@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { api } from "../api/client";
+import { api, ApiError } from "../api/client";
 import type { Comparison, ComparisonChange, EdgeSpec, FaithfulnessCurveSpec, Layout, PathReceiverSpec, RunDetail, RunListing, SiteBase, SiteResult, SiteSpec } from "../api/types";
 import { Heatmap, type Axis } from "../components/Heatmap/Heatmap";
 import { ScaleBar } from "../components/Heatmap/ScaleBar";
 import { Button, Callout, Empty, Field, Progress, Segmented, Select } from "../components/ui";
 import { divergingScale, niceBound, SCALE_FLOOR, type ColorScale, type ResolvedTheme } from "../lib/color";
+import { differenceCaption, sharedScaleLabel } from "../lib/comparison";
 import { differenceText } from "../lib/environment";
 import { ci, count, num, pct, signed } from "../lib/format";
 import { pickerGroups, runTitle } from "../lib/runs";
 import { siteValue } from "../lib/hooks";
 import { findSite, gridKey, isResidKind, partOfKind, selectionOfSite, siteGrid, siteKey, type Selection } from "../lib/sites";
-import { edgeLabel, receiverLabel, siteText } from "../lib/spec";
+import { edgeLabel, measureWords, receiverLabel, siteText } from "../lib/spec";
 import { fieldWords, membershipText, sweepsOf, sweepsOfRun, valueName } from "../lib/sweeps";
 import { HOLDS_RHO } from "../lib/thresholds";
 import { EdgeVerificationPanel } from "./EdgeResults";
@@ -61,7 +62,7 @@ export function CompareView() {
   const select = useStore((st) => st.select);
   const selection = useStore((st) => st.selection);
   const [comparison, setComparison] = useState<Comparison | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; note: boolean } | null>(null);
 
   const va = useMemo(() => runView(da, liveA), [da, liveA]);
   const vb = useMemo(() => runView(db, liveB), [db, liveB]);
@@ -79,7 +80,8 @@ export function CompareView() {
     let cancelled = false;
     api.compare(aId, bId).then(
       (cmp) => !cancelled && setComparison(cmp),
-      (e: Error) => !cancelled && setError(e.message),
+      // 409: the runs are fine, and their sites are at different positions.
+      (e: Error) => !cancelled && setError({ text: e.message, note: e instanceof ApiError && e.status === 409 }),
     );
     return () => {
       cancelled = true;
@@ -99,6 +101,9 @@ export function CompareView() {
   // B patches, for real, the strongest sites that A (attribution patching) estimated.
   const verification = db?.manifest?.derived_from?.kind === "verification" && db.manifest.derived_from.run === aId;
   const bLive = liveB;
+  // What each run's values are: a share of the logit difference isn't a normalized effect.
+  const effectA = measureWords(da?.spec.experiment, da?.summary?.metric).effect;
+  const effectB = measureWords(db?.spec.experiment, db?.summary?.metric).effect;
 
   const bound = useMemo(() => {
     const values = [...Object.values(va.results), ...Object.values(vb.results)].map((x) => siteValue(x, "effect"));
@@ -245,7 +250,7 @@ export function CompareView() {
           })}
         </section>
       )}
-      {error && <Callout tone="error">{error}</Callout>}
+      {error && <Callout tone={error.note ? "info" : "error"}>{error.text}</Callout>}
       {comparison && (comparison.partial_a || comparison.partial_b) && (
         <Callout title="A run here stopped before it finished">
           {[
@@ -276,7 +281,7 @@ export function CompareView() {
         mode === "diff" && comparison?.same_layout ? (
           <div className={c.panel}>
             <div className={c.panelHead}>
-              <span className={s.panelTitle}>Difference in normalized effect, B − A</span>
+              <span className={s.panelTitle}>{effectA === effectB ? `Difference in ${effectA.toLowerCase()}, B − A` : "Difference, B − A"}</span>
               {flaggedKeys.size > 0 && <span className={c.flagNote}><FlagMark /> flagged: the conclusion differs</span>}
               <ScaleBar bound={diffBound} theme={theme} label="B − A" />
             </div>
@@ -316,7 +321,7 @@ export function CompareView() {
               />
             ))}
             <div className={c.scale}>
-              <ScaleBar bound={bound} theme={theme} label="Normalized effect (shared scale)" />
+              <ScaleBar bound={bound} theme={theme} label={sharedScaleLabel(effectA, effectB)} />
               {flaggedKeys.size > 0 && <span className={c.flagNote}><FlagMark /> flagged: the conclusion differs</span>}
             </div>
           </div>
@@ -329,6 +334,9 @@ export function CompareView() {
           siteB={siteB}
           resultA={siteA ? va.results[siteA.index] : undefined}
           resultB={siteB ? vb.results[siteB.index] : undefined}
+          effects={{ A: effectA, B: effectB }}
+          refused={error !== null}
+          finished={bothFinished}
           comparison={comparison}
           aId={aId}
           bId={bId}
@@ -580,6 +588,9 @@ function SelectedSite({
   siteB,
   resultA,
   resultB,
+  effects,
+  refused,
+  finished,
   comparison,
   aId,
   bId,
@@ -589,6 +600,10 @@ function SelectedSite({
   siteB: SiteBase | null;
   resultA?: SiteResult;
   resultB?: SiteResult;
+  /** What each run's values are, and whether the two can be compared and have both ended. */
+  effects: { A: string; B: string };
+  refused: boolean;
+  finished: boolean;
   comparison: Comparison | null;
   aId: string;
   bId: string;
@@ -622,7 +637,7 @@ function SelectedSite({
               {!here
                 ? `Run ${label} didn't measure this site.`
                 : result
-                  ? `Run ${label}: normalized effect, CI ${ci(result.effect.lo, result.effect.hi)}`
+                  ? `Run ${label}: ${effects[label].toLowerCase()}, CI ${ci(result.effect.lo, result.effect.hi)}`
                   : `Run ${label} hasn't reached this site yet.`}
             </div>
             {here && (
@@ -637,11 +652,7 @@ function SelectedSite({
           <div className={c.metricLabel}>
             {paired
               ? `B − A, paired prompt by prompt, CI ${ci(paired.lo, paired.hi)}`
-              : diff !== undefined
-                ? "B − A, the difference of the two means"
-                : comparison
-                  ? "B − A: only one run measured this site."
-                  : "B − A: shown once both runs have finished."}
+              : differenceCaption({ comparison, diff, refused, finished })}
           </div>
         </div>
       </div>
