@@ -21,6 +21,7 @@ import { copyText } from "../components/CopyCommand";
 import { usesFeatures } from "../lib/buildSpec";
 import { downloadBlob, exportFigure } from "../lib/export";
 import { environmentChanges, environmentNote } from "../lib/environment";
+import { ReplayDialog } from "../components/ReplayDialog";
 import { CircuitDialog } from "../components/CircuitDialog";
 import { rankedSites, universeText } from "../lib/circuits";
 import { freshName, generatorOf } from "../lib/freshPrompts";
@@ -996,6 +997,9 @@ function RunMenu({ runId, detail, busy, finished = false }: {
   const scaleMode = useStore((st) => st.scaleMode);
   const guard = useStore((st) => st.guard);
   const frozen = detail.summary?.edges?.curve?.frozen_indices;
+  // The methods whose layers can be split over workers.
+  const splits = finished && ["activation_patching", "ablation"].includes(detail.spec.experiment.kind);
+  const [replaying, setReplaying] = useState(false);
   const saveGraph = (selection?: number[]) => {
     const summary = detail.summary;
     if (!summary) return;
@@ -1010,6 +1014,8 @@ function RunMenu({ runId, detail, busy, finished = false }: {
     downloadBlob(new Blob([JSON.stringify(graph)], { type: "application/json" }), runId + (selection ? "-frozen.json" : "-graph.json"));
   };
   return (
+    <>
+    {splits && <ReplayDialog open={replaying} onOpenChange={setReplaying} runId={runId} model={detail.spec.model} busy={busy} />}
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <Button iconAfter="chevronDown">More</Button>
@@ -1021,6 +1027,9 @@ function RunMenu({ runId, detail, busy, finished = false }: {
           </DropdownMenu.Item>
           {finished && <DropdownMenu.Item className={menuClasses.item} onSelect={() => useStore.setState({ sweepDialogRun: runId })}>
             <Icon name="layers" size={14} /> Sweep…
+          </DropdownMenu.Item>}
+          {splits && <DropdownMenu.Item className={menuClasses.item} onSelect={() => setReplaying(true)}>
+            <Icon name="split" size={14} /> Distributed replay…
           </DropdownMenu.Item>}
           <DropdownMenu.Item className={menuClasses.item} onSelect={() => { useStore.setState({ specSource: "run" }); useStore.getState().setView("spec"); }}>
             <Icon name="file" size={14} /> Show the spec
@@ -1095,6 +1104,7 @@ function RunMenu({ runId, detail, busy, finished = false }: {
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+    </>
   );
 }
 

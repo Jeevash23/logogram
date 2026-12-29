@@ -147,11 +147,11 @@ test("edges are estimated, drawn, tested as a circuit and verified by path patch
   const selected = page.waitForEvent("download");
   await page.getByRole("menuitem",{name:"Export frozen edges (JSON)"}).click();
   const frozenFile = await (await selected).path();
-  await page.getByRole("button", {name:"Research notes", exact:true}).click();
-  await page.getByText("Open an attribution graph").click();
+  await page.getByRole("button", {name:"Graphs", exact:true}).click();
   await page.getByLabel("Attribution graph JSON").setInputFiles(graphFile);
   await expect(page.getByText(/logogram-components.*110 links/)).toBeVisible();
   await expectAccessible(page, "Imported component graph");
+  await page.getByRole("button", {name:"All graphs", exact:true}).click();
   await page.getByLabel("Attribution graph JSON").setInputFiles(frozenFile);
   await expect(page.getByText(/logogram-components.*3 links/)).toBeVisible();
   await page.getByText("Graph provenance").click();

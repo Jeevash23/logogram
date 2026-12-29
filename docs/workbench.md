@@ -120,6 +120,10 @@ circuit. Open the GPT-2 examples to investigate a trained model.
   they came from and your observations to the project's `research.json`. A note changed meanwhile
   in another tab isn't overwritten: your text stays, to save as a separate note.
 
+* **Graphs** lists the attribution graphs saved in the project, builds one from a finished run and
+  opens Circuit Tracer or Logogram files (see
+  [trace a cross-layer feature](guides/native-graphs.md)). It is experimental.
+
 ## Around the workspaces
 
 * **The inspector**, at the right of Model, Attention and Results, shows the selected component

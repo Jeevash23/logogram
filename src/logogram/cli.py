@@ -3740,7 +3740,7 @@ def cross_layer(
         with atomic_output(output, replace=False) as stream:
             stream.write(json.dumps(data, allow_nan=False).encode())
         typer.echo(
-            f"Saved {len(data['nodes'])} nodes and {len(data['links'])} links. Open the JSON in Research notes."
+            f"Saved {len(data['nodes'])} nodes and {len(data['links'])} links. Open the JSON in Evidence, Graphs."
         )
     except (RuntimeError, ValueError, OSError) as exc:
         raise _fail(str(exc)) from exc

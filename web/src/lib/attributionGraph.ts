@@ -13,7 +13,7 @@ export type GraphData = {
     answer?: string; distractor?: string; logit_gap?: number; reconstruction_score?: number | null;
     error_contribution?: number; max_reconstruction_error?: number; transcoder_sha256?: string; fit_dataset_sha256?: string;
     architecture?: string; block_structure?: string; fit_device?: string; device?: string; accumulation?: string;
-    training_tokens?: number; active_nodes?: number;
+    training_tokens?: number; active_nodes?: number; settings?: { prompt?: number };
     intervention?: { node: string; direct_prediction: number; observed_delta: number; patched_logit_gap: number } | null;
   };
   nodes: GraphNode[];

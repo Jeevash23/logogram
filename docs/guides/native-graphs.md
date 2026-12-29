@@ -1,13 +1,13 @@
 # Trace a cross-layer feature and check its effect
 
 Start with a finished plain-text run, the pinned model cached as
-safetensors and its original prompt file. In **Evidence → Research notes →
-Open an attribution graph → Build a cross-layer graph**, choose the source
-run and a prompt. **Fit and trace** fits on other clean prompts and opens a
-signed graph. **Inspect** takes you to the feature tested in the live model.
+safetensors and its original prompt file. In **Evidence → Graphs → Build a graph…**, choose the source run and a prompt. **Fit and trace** fits on other clean prompts and opens a
+signed graph. It first shows what the answer adds up from, in logits, and warns
+when reconstruction error is larger than the answer or the live model moved
+the other way. **Inspect** takes you to the feature tested in the live model.
 Follow its inputs or outputs, then use **Back one node** to return.
 
-**Saved graphs** reopens a result. Choose a **Transcoder checkpoint** to
+**Graphs** lists the saved results. Choose a **Transcoder checkpoint** to
 trace another clean prompt with the same feature dictionary. The app
 restores the fitting settings. Each successful job saves graph.json,
 model.safetensors and description.json under a new folder in graphs/.
@@ -48,7 +48,7 @@ logogram cross-layer "$spec" --prompt 0 --active 2 --output graph.json --save-we
 logogram cross-layer "$spec" --prompt 0 --active 2 --weights graph.safetensors --output replay.json
 ```
 
-Use new filenames. Select graph.json in the graph reader to inspect the
+Use new filenames. Choose graph.json with **Open a graph file…** to inspect the
 result locally. For the same calculation in Python call
 
 ```python
@@ -128,7 +128,7 @@ graph JSON is view-only.
 
 ## Run one model across several workers
 
-In **Distributed replay**, choose **Local stages** and a device for each
+In **More → Distributed replay…** on a finished patching or ablation run, choose **Local stages** and a device for each
 range of layers. Two CPU workers are selected initially. Use one distinct
 GPU per stage when measuring GPU scaling. **Rows per microbatch** is optional.
 Leave it empty for whole batches. With a batch of 32 rows and four rows

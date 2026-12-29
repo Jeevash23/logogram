@@ -13,7 +13,7 @@ IDs, the model and dataset references, metric and reported weights. It omits
 prompt text. Run identifiers and model names may still be sensitive. The
 complete edge table stays with the experiment in `edges.parquet`.
 
-In **Evidence → Research notes → Open an attribution graph**, open a Logogram
+In **Evidence → Graphs → Open a graph file…**, open a Logogram
 export or Circuit Tracer graph JSON. Search by ID or description, filter by
 token and follow incoming or outgoing signed links. Check the scan, token,
 feature type, error nodes and supplied transcoder list. The reader accepts

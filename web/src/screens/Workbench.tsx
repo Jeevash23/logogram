@@ -37,6 +37,8 @@ import s from "./Workbench.module.css";
 
 const FeaturesView = lazy(async () => ({ default: (await import("../views/FeaturesView")).FeaturesView }));
 
+const GraphsView = lazy(async () => ({ default: (await import("../views/GraphsView")).GraphsView }));
+
 export function Workbench() {
   const view = useStore(st => st.view);
   const setView = useStore(st => st.setView);
@@ -106,7 +108,7 @@ export function Workbench() {
     <div className={s.body}>
       <main className={s.center} id="main" tabIndex={-1}>
         <div className={s.view} ref={viewPane} data-view-pane><ErrorBoundary key={view} name="This view"><ActiveView view={view} /></ErrorBoundary></div>
-        {!["notes", "compare", "sweep", "spec", "features", "text", "corpus", "representations"].includes(view) && <ErrorBoundary name="The token strip" resetKey={view}><TokenStrip /></ErrorBoundary>}
+        {!["notes", "graphs", "compare", "sweep", "spec", "features", "text", "corpus", "representations"].includes(view) && <ErrorBoundary name="The token strip" resetKey={view}><TokenStrip /></ErrorBoundary>}
       </main>
       {showInspector && <aside className={s.inspectorPane} aria-label="Inspector" data-tour="inspector"><Splitter orientation="vertical" label="Resize the inspector" value={inspectorWidth} min={280} max={480} onReset={() => setInspectorWidth(320)} onResize={(delta, phase) => {
         if (phase === "start") { startWidth.current = inspectorWidth; return; }
@@ -174,6 +176,7 @@ function ActiveView({ view }: { view: View }) {
     case "predictions": return <PredictionsView />;
     case "features": return <Suspense fallback={<p role="status">Opening features…</p>}><FeaturesView /></Suspense>;
     case "notes": return <ResearchView />;
+    case "graphs": return <Suspense fallback={<p role="status">Opening graphs…</p>}><GraphsView /></Suspense>;
     case "prompts": return <PromptsView />;
     case "baseline": return <BaselineView />;
     case "experiment": return <ExperimentView />;

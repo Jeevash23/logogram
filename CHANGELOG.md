@@ -28,11 +28,13 @@ runs that can be packed up and passed on. Specs are version 7.
   the numbers alone, or a project with the prompts and notes that can be rerun.
 - **A queue split for several workers.** `logogram queue split` copies the waiting experiments
   into separate projects and leaves the queue as it is.
-- **Attribution graphs.** Research notes opens Circuit Tracer and Logogram graph files on this
+- **Attribution graphs.** A Graphs tab in Evidence opens Circuit Tracer and Logogram graph files on this
   machine. Edge results can be exported as such a file. Features of the GPT-2 small residual SAEs
   can copy their Neuronpedia address.
 - **Cross-layer graphs, experimental.** Fit a small cross-layer transcoder on a run's prompts,
-  trace one held-out prompt, and check the strongest direct feature in the live model.
+  trace one held-out prompt, and check the strongest direct feature in the live model. The graph
+  shows what its answer adds up from, and warns when reconstruction error is larger than the answer
+  or the live model moved the other way.
 - **Runs split by layer, experimental.** `logogram pipeline` and Distributed replay run patching
   and ablation with the layers in separate workers on one machine. They always use raw weights in
   float32, and the new run records that. Graphs and split runs read GPT-2, GPT-NeoX, Llama, Qwen2

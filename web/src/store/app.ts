@@ -67,6 +67,7 @@ export type View =
   | "predictions"
   | "features"
   | "notes"
+  | "graphs"
   | "prompts"
   | "baseline"
   | "experiment"
@@ -113,6 +114,7 @@ export const WORKSPACE_VIEWS: { id: Workspace; views: { id: View; label: string 
       { id: "compare", label: "Compare runs" },
       { id: "sweep", label: "Sweeps" },
       { id: "notes", label: "Research notes" },
+      { id: "graphs", label: "Graphs" },
     ],
   },
 ];

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
 import type { NoteInput, ResearchNote, RunListing, SiteSpec } from "../api/types";
@@ -12,8 +12,6 @@ import { positionKey, positionText, siteText } from "../lib/spec";
 import { useStore } from "../store/app";
 import s from "./views.module.css";
 import r from "./ResearchView.module.css";
-
-const GraphReader = lazy(async () => ({ default: (await import("./GraphReader")).GraphReader }));
 
 export function selectionFromNote(site: SiteSpec): Selection {
   return { layer: site.layer, part: partOfKind(site.kind), head: site.head ?? undefined,
@@ -82,7 +80,6 @@ export function ResearchView() {
   return <div className={s.view}>
     <div className={s.head}><div className={s.titleBlock}><h1 className={s.title}>Saved selections and what you observed</h1><p className={s.subtitle}>Keep a selection, its provenance, and the question you want to investigate next.</p></div><Button onClick={() => useStore.getState().setView("explore")}>Choose a component</Button></div>
     <p className={s.small}>Saved in this project’s research.json. Model, revision, sites, positions, and source run travel with each note.</p>
-    <Suspense fallback={null}><GraphReader key={project}/></Suspense>
     {error && <Callout tone="error">{error}</Callout>}
     {loading && <Spinner label="Reading notes…" />}
     {!loading && !error && notes.length === 0 && <Empty title="Keep your first observation" action={<Button variant="primary" onClick={() => useStore.getState().setView("explore")}>Explore the model</Button>}>Select a component or several experiment sites, then choose Save selection to add a name and research notes.</Empty>}
