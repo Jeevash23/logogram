@@ -127,9 +127,14 @@ export function Workbench() {
 
 const STEPS = ["Load a model", "Prepare prompts", "Check the baseline", "Run the experiment"];
 
+/** The view each step is done in. The first is done in the model dialog. */
+const STEP_VIEWS: (View | null)[] = [null, "prompts", "baseline", "experiment"];
+
 /** Until the first run finishes: the next of four steps, one click away. Nothing is next while a
- * run is going, and the walkthrough, while it is shown, counts its own steps instead. */
+ * run is going or on the view the step is done in, and the walkthrough, while it is shown, counts
+ * its own steps instead. */
 function NextStep() {
+  const view = useStore((st) => st.view);
   const touring = useHelp((st) => st.tourStep !== null);
   const model = useStore((st) => st.model);
   const dataset = useStore((st) => st.dataset);
@@ -139,10 +144,11 @@ function NextStep() {
   const running = useStore((st) => st.job?.kind === "run" && st.job.status === "running");
   if (completed || touring || running) return null;
   const step = model.state !== "ready" ? 0 : !dataset ? 1 : !baseline ? 2 : 3;
-  const go = () =>
-    step === 0 ? useStore.setState({ modelDialogOpen: true }) : useStore.getState().setView(step === 1 ? "prompts" : step === 2 ? "baseline" : "experiment");
+  const target = STEP_VIEWS[step];
+  if (target === view) return null;
+  const go = () => (target ? useStore.getState().setView(target) : useStore.setState({ modelDialogOpen: true }));
   return <Tip text="Your first experiment, in four steps" side="bottom"><button type="button" className={s.next} onClick={go} aria-label={`Step ${step + 1} of 4 ${STEPS[step]}`}>
-    <span className={s.nextDots} aria-hidden="true">{STEPS.map((label, i) => <span key={label} data-state={i < step ? "done" : i === step ? "now" : "todo"} data-workspace={i > 0 ? "experiment" : undefined} />)}</span>
+    <span className={s.nextDots} aria-hidden="true">{STEPS.map((label, i) => <span key={label} data-state={i < step ? "done" : i === step ? "now" : "todo"} />)}</span>
     <span className={s.nextText}><span className={s.nextCount}>Step {step + 1} of 4</span>{" "}{STEPS[step]}</span>
     <Icon name="arrowRight" size={14} />
   </button></Tip>;
