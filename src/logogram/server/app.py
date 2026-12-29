@@ -2850,6 +2850,15 @@ def create_app(
 
         return detail(state.require_project(), run_id, site)
 
+    @app.get("/api/runs/{run_id}/prompts", response_model=M.EffectsByPrompt)
+    def effects_by_prompt(
+        run_id: str, value: Literal["effect", "delta"] = "effect"
+    ) -> dict[str, Any]:
+        """The per-prompt values of the strongest sites, side by side, with the prompts' groups."""
+        from logogram.runs import effects_by_prompt as by_prompt
+
+        return by_prompt(state.require_project(), run_id, value=value)
+
     @app.get("/api/compare", response_model=M.Comparison)
     def compare(a: str, b: str) -> dict[str, Any]:
         from logogram.compare import PositionsDiffer, compare_runs

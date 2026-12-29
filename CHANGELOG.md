@@ -40,6 +40,9 @@ runs that can be packed up and passed on. Specs are version 7.
   float32, and the new run records that. Graphs and split runs read GPT-2, GPT-NeoX, Llama, Qwen2
   and Qwen3 checkpoints. Pythia-70M computes in float64, and the
   [validation record](docs/guides/validation.md) gives its differences from float32.
+- **The strongest effects, prompt by prompt.** Under its map, Results shows the 12 strongest sites
+  against every prompt, in groups by a field of the prompts' `meta` or in order of the clean minus
+  corrupt gap. Each group has its mean and interval. The groups are descriptive.
 
 ### Changed
 

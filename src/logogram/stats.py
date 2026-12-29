@@ -476,6 +476,14 @@ def paired_difference(
     return diff.mean(axis=1), lo, hi
 
 
+def mean_interval(
+    values: np.ndarray, counts: np.ndarray, ci: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """The percentile interval of each row's mean: ``values`` are [S, n] per-prompt values and
+    ``counts`` the [B, n] resamples."""
+    return _quantiles(resample_means(values, _weights(counts)), ci)
+
+
 def rankdata(values: np.ndarray) -> np.ndarray:
     """Ranks starting at 1, ties get the average rank (as in scipy.stats.rankdata)."""
     values = np.asarray(values, dtype=np.float64)

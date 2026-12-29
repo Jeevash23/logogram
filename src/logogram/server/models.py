@@ -1094,6 +1094,37 @@ class SiteDetail(_Out):
     dataset_available: bool
 
 
+class PromptGroup(_Out):
+    """The prompts that share a value of a meta field, and their mean at each site."""
+
+    name: str
+    n: int
+    # Their mean clean minus corrupt score; None where the run reads one side alone.
+    gap: float | None
+    means: list[dict[str, float | None]]
+
+
+class PromptField(_Out):
+    name: str
+    # Each prompt's value, in the order of the prompts.
+    values: list[str]
+    groups: list[PromptGroup]
+
+
+class EffectsByPrompt(_Out):
+    """The per-prompt values behind a run's strongest sites (logogram.runs.effects_by_prompt)."""
+
+    run_id: str
+    value: Literal["effect", "delta"]
+    sites: list[SiteSummary]
+    prompts: list[int]
+    # A row per site and a column per prompt.
+    values: list[list[float | None]]
+    gaps: list[float | None]
+    fields: list[PromptField]
+    dataset_available: bool
+
+
 class ComparisonChange(_Out):
     label: str
     kind: str

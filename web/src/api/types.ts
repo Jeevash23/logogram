@@ -435,6 +435,28 @@ export interface Reproduction {
   text: string;
 }
 
+/** The prompts that share a value of a meta field, and their mean at each site. */
+export interface PromptGroup {
+  name: string;
+  n: number;
+  /** Their mean clean minus corrupt score; null where the run reads one side alone. */
+  gap: number | null;
+  means: { mean: number | null; lo: number | null; hi: number | null }[];
+}
+
+/** The per-prompt values behind a run's strongest sites (logogram.runs.effects_by_prompt). */
+export interface EffectsByPrompt {
+  run_id: string;
+  value: "effect" | "delta";
+  sites: SiteResult[];
+  prompts: number[];
+  /** A row per site and a column per prompt. */
+  values: (number | null)[][];
+  gaps: (number | null)[];
+  fields: { name: string; values: string[]; groups: PromptGroup[] }[];
+  dataset_available: boolean;
+}
+
 /** A dataset file renamed (its new name and path) or deleted (the ones it had). */
 export interface DatasetChanged {
   name: string;

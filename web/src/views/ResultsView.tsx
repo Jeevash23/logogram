@@ -33,6 +33,7 @@ import { EdgeResults } from "./EdgeResults";
 import { Continuations } from "./Continuations";
 import { FlagMark, Forest } from "./Forest";
 import { NeuronResults } from "./NeuronResults";
+import { PromptEffects } from "./PromptEffects";
 import s from "./views.module.css";
 import r from "./ResultsView.module.css";
 
@@ -41,6 +42,8 @@ const VERIFY_TOP = 10;
 /** How many of an edge attribution's strongest edges "Verify by path patching" measures. */
 const VERIFY_EDGES = 20;
 
+/** The results whose strongest sites are also shown prompt by prompt: one row per site, no variants. */
+const PROMPTED = new Set<Layout["kind"]>(["heads", "head_inputs", "layer_position", "layer_components", "neurons", "sites"]);
 /** The results drawn as a map, which leads the page. */
 const MAPPED = new Set<Layout["kind"]>(["heads", "head_inputs", "layer_position", "layer_components", "steering", "das", "neurons"]);
 
@@ -593,6 +596,9 @@ export function ResultsView() {
       )}
       {layout?.kind === "sites" && (
         <Forest measure={words.effect} ciLevel={run.ciLevel} results={resultList} selectedIndex={selectedSite?.index ?? null} onSelect={(site) => select(selectionOfSite(site))} flagged={flagged} limit={50} />
+      )}
+      {run.id && layout && summary && PROMPTED.has(layout.kind) && !summary.features && (
+        <PromptEffects key={run.id} runId={run.id} value={metric} effectLabel={metric === "effect" ? words.effect : words.delta} short={measured.short} theme={theme} ciLevel={run.ciLevel} unit={scaleMode === "unit"} />
       )}
       {summary?.steering?.feature && <SteeredFeature feature={summary.steering.feature} trained={summary.steering.train.length} />}
       {run.detail?.continuations && <Continuations data={run.detail.continuations} selectedRow={selectedSite?.row ?? null} />}

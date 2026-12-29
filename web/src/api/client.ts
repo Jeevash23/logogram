@@ -28,6 +28,7 @@ import type {
   DeviceCheck,
   EdgePlan,
   EdgeVerification,
+  EffectsByPrompt,
   Environment,
   EstimateResponse,
   ExampleInfo,
@@ -478,6 +479,8 @@ export const api = {
     post<FeatureWrites>("/api/sae/writes", body),
   siteDetail: (id: string, site: number) =>
     get<SiteDetail>(`/api/runs/${encodeURIComponent(id)}/sites/${site}`),
+  effectsByPrompt: (id: string, value: "effect" | "delta") =>
+    get<EffectsByPrompt>(`/api/runs/${encodeURIComponent(id)}/prompts?value=${value}`),
   compare: (a: string, b: string) =>
     get<Comparison>(`/api/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`),
   /** The fields a run's spec can be swept over, with its own value of each. */

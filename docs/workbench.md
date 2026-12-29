@@ -110,6 +110,12 @@ circuit. Open the GPT-2 examples to investigate a trained model.
   components, its faithfulness curve and their verification by path patching. An
   [ACDC](concepts/acdc.md) run draws the circuit it found the same way, with the edges it kept and
   the circuit's faithfulness, and lists every edge with whether it was kept.
+  Under the map, **The strongest effects, prompt by prompt** gives the 12 sites with the largest
+  mean a row each and every prompt a column, so an effect carried by one kind of prompt shows.
+  **Prompts by** groups the prompts by a field of their `meta`, such as the template, with each
+  group's mean, interval and clean minus corrupt gap. It can also order them by that gap or by their
+  number. Group means are read after the fact, so they describe these prompts and test nothing.
+  Choosing a cell opens that site and that prompt.
 * **Compare runs** puts two runs side by side, or their difference, with paired differences
   prompt by prompt where they measured the same prompts (see
   [compare two runs](guides/compare-runs.md)).
