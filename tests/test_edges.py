@@ -981,6 +981,29 @@ def test_frozen_edge_circuit_reuses_explicit_ids_on_new_prompts(
         lg.run(data, project, model=tiny_backend)
 
 
+def test_a_robustness_check_keeps_the_frozen_edges(spec_factory):
+    from logogram.robustness import robustness_spec
+
+    data = edge_spec(spec_factory, curve=CURVE).model_dump(mode="json")
+    data["dataset"]["sha256"] = "0" * 64
+    data["model"]["revision"] = "a" * 40
+    graph = build_graph(_info(2, 4, "sequential"), GraphScope(layers=None, logits=True))
+    frozen = [
+        {"index": i, "edge": graph.edge(i).model_dump(mode="json", exclude_none=True)}
+        for i in (40, 10, 0)
+    ]
+    data["experiment"]["curve"] |= {"frozen": frozen, "counts": [3]}
+    original = Spec.model_validate(data)
+    changed = original.model_dump(mode="json")["experiment"]
+    changed |= {"method": "integrated_gradients", "steps": 5}
+    variant, change = robustness_spec(original, experiment=changed)
+    assert variant.experiment.curve == original.experiment.curve
+    assert "3 frozen edges" in change
+    # A curve that leaves the field out, as version 6 wrote it, still tests the run's own edges.
+    del changed["curve"]["frozen"]
+    assert robustness_spec(original, experiment=changed)[0] == variant
+
+
 def test_old_curve_still_ranks_on_the_run(spec_factory):
     data = edge_spec(spec_factory, curve=CURVE).model_dump()
     data["experiment"]["curve"].pop("frozen")

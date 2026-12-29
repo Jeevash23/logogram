@@ -2153,7 +2153,7 @@ def upgrade_v6(data: dict[str, Any]) -> dict[str, Any]:
     data["logogram_spec"] = 7
     exp = data.get("experiment")
     if isinstance(exp, dict) and isinstance(exp.get("curve"), dict):
-        exp["curve"]["frozen"] = None
+        exp["curve"].setdefault("frozen", None)
     return data
 
 
