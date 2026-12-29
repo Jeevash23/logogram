@@ -5,6 +5,7 @@ show in JSON, whole or in part, is one Logogram accepts."""
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 from pathlib import Path
@@ -130,3 +131,13 @@ def test_the_specs_the_docs_show_are_valid(page: Path):
                 "sha256": None,
             }
         Spec.model_validate(merged)
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda p: p.relative_to(ROOT).as_posix())
+def test_python_examples_are_python(page):
+    """The examples parse, and none has JSON's null, true or false in it (NameErrors in Python)."""
+    if page.name == "python-api.md":  # signatures, not programs
+        return
+    for code in re.findall(r"```python\n(.*?)```", page.read_text(encoding="utf-8"), re.S):
+        names = {n.id for n in ast.walk(ast.parse(code)) if isinstance(n, ast.Name)}
+        assert not names & {"null", "true", "false"}, code

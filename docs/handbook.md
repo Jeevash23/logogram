@@ -389,7 +389,7 @@ steered = lg.run(lg.load_spec({**spec.model_dump(), "experiment": {
     "kind": "steering", "apply_to": "corrupt", "direction": {"kind": "sae_feature", "feature": 1234},
     "coefficients": [1, 4], "train_fraction": 0.5, "seed": 0, "control": True,
     "continuations": {"prompts": 3, "tokens": 20}},
-    "scope": {"kind": "sites", "report_on": null, "sites": [{"kind": "resid_pre", "layer": 8, "position": {"kind": "last"}}]},
+    "scope": {"kind": "sites", "report_on": None, "sites": [{"kind": "resid_pre", "layer": 8, "position": {"kind": "last"}}]},
     "sae": {"repo": "jbloom/GPT2-Small-SAEs-Reformatted", "path": "blocks.8.hook_resid_pre",
             "revision": None, "source": "hub", "sha256": None}}), project, model=model, sae=sae)
 steered.continuations()   # what the steered model said, prompt by prompt and strength by strength
