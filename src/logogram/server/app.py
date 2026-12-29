@@ -2868,6 +2868,16 @@ def create_app(
         except PositionsDiffer as exc:  # nothing is wrong: the app shows it as a note
             raise Conflict(str(exc)) from exc
 
+    @app.get("/api/compare/direct", response_model=M.DirectAgainstTotal)
+    def compare_direct(a: str, b: str) -> dict[str, Any]:
+        """Each head's direct effect in one run beside its total effect in the other."""
+        from logogram.compare import CompareError, direct_against_total
+
+        try:
+            return direct_against_total(state.require_project(), a, b)
+        except CompareError as exc:  # nothing is wrong: the app shows it as a note
+            raise Conflict(str(exc)) from exc
+
     @app.post("/api/jobs/cancel", response_model=M.CancelOut)
     async def cancel() -> dict[str, Any]:
         # On the event loop, not the thread pool: queued analyses can't hold up a cancel.

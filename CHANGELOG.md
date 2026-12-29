@@ -43,6 +43,9 @@ runs that can be packed up and passed on. Specs are version 7.
 - **The strongest effects, prompt by prompt.** Under its map, Results shows the 12 strongest sites
   against every prompt, in groups by a field of the prompts' `meta` or in order of the clean minus
   corrupt gap. Each group has its mean and interval. The groups are descriptive.
+- **Direct against total effect.** Compare runs draws a direct attribution of every head against a
+  patching or ablation run of every head on the same prompts, one dot per head. It used to refuse
+  the pair, or to subtract one measure from the other.
 
 ### Changed
 

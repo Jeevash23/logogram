@@ -376,6 +376,76 @@ def compare_runs(project: Any, run_a: str, run_b: str) -> dict[str, Any]:
     return result
 
 
+# -- direct against total effect --------------------------------------------------------------------
+
+
+def direct_against_total(project: Any, run_a: str, run_b: str) -> dict[str, Any]:
+    """Each head's direct effect, from a direct attribution, beside its total effect, from patching
+    or ablating it: ``points``, one per head both runs measured, strongest on either measure first.
+    The two are different measures with different denominators, so nothing here subtracts them.
+
+    A :class:`CompareError` says why two runs can't be read this way: they need one run of each
+    kind, over heads, on the same model and the same prompts."""
+    from logogram.runs import load_summary
+
+    direct = total = None
+    for run_id in (run_a, run_b):
+        spec = Spec.from_path(project.readable(project.run_dir(run_id) / "spec.json"))
+        run = (run_id, spec, load_summary(project, run_id))
+        if spec.experiment.kind == "direct_logit_attribution":
+            direct = run
+        elif spec.experiment.kind in ("activation_patching", "ablation"):
+            total = run
+    if (
+        direct is None
+        or total is None
+        or any(r[2]["layout"]["kind"] != "heads" for r in (direct, total))
+    ):
+        raise CompareError(
+            "Direct and total effects need a direct attribution of every head and a run that "
+            "patches or ablates every head."
+        )
+    files = [(m.source, m.id, m.revision, m.sha256) for m in (direct[1].model, total[1].model)]
+    if files[0] != files[1]:
+        raise CompareError("The two runs used different models, so their heads aren't the same.")
+    prompts = [(d.sha256, d.limit) for d in (direct[1].dataset, total[1].dataset)]
+    if prompts[0] != prompts[1] or prompts[0][0] is None:
+        raise CompareError(
+            "The two runs used different prompts, so direct and total effects aren't drawn "
+            "against each other. Run both on the same dataset."
+        )
+    heads = [
+        {
+            (s["layer"], s["head"]): s
+            for s in run[2]["sites"]
+            if s["kind"] == "head" and s["effect"]["mean"] is not None
+        }
+        for run in (direct, total)
+    ]
+    points = [
+        {
+            "layer": key[0],
+            "head": key[1],
+            "label": f"L{key[0]} H{key[1]}",
+            "direct": site["effect"],
+            "total": heads[1][key]["effect"],
+        }
+        for key, site in heads[0].items()
+        if key in heads[1]
+    ]
+    if not points:
+        raise CompareError("The two runs have no head in common.")
+    points.sort(key=lambda p: -max(abs(p["direct"]["mean"]), abs(p["total"]["mean"])))
+    return {
+        "direct": direct[0],
+        "total": total[0],
+        "points": points,
+        "n_prompts": total[2]["n_prompts"],
+        "direct_ci": direct[1].statistics.ci,
+        "total_ci": total[1].statistics.ci,
+    }
+
+
 # -- reproduction: a rerun against the run it reran ------------------------------------------------
 
 

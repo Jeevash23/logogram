@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { api, ApiError } from "../api/client";
-import type { Comparison, ComparisonChange, EdgeSpec, FaithfulnessCurveSpec, Layout, PathReceiverSpec, RunDetail, RunListing, SiteBase, SiteResult, SiteSpec } from "../api/types";
+import type { Comparison, ComparisonChange, DirectAgainstTotal, EdgeSpec, FaithfulnessCurveSpec, Layout, PathReceiverSpec, RunDetail, RunListing, SiteBase, SiteResult, SiteSpec } from "../api/types";
 import { Heatmap, type Axis } from "../components/Heatmap/Heatmap";
 import { ScaleBar } from "../components/Heatmap/ScaleBar";
-import { Button, Callout, Empty, Field, Progress, Segmented, Select } from "../components/ui";
+import { Button, Callout, Empty, Field, Progress, Segmented, Select, Spinner } from "../components/ui";
 import { divergingScale, niceBound, SCALE_FLOOR, type ColorScale, type ResolvedTheme } from "../lib/color";
-import { checkOf, checkWords, differenceCaption, sharedScaleLabel, type Check } from "../lib/comparison";
+import { checkOf, checkWords, differenceCaption, directPair, sharedScaleLabel, type Check } from "../lib/comparison";
 import { differenceText } from "../lib/environment";
 import { ci, count, num, pct, signed } from "../lib/format";
 import { pickerGroups, runTitle } from "../lib/runs";
 import { siteValue } from "../lib/hooks";
 import { findSite, gridKey, isResidKind, partOfKind, selectionOfSite, siteGrid, siteKey, type Selection } from "../lib/sites";
-import { edgeLabel, measureWords, receiverLabel, siteText } from "../lib/spec";
+import { edgeLabel, measureWords, positionText, receiverLabel, siteText } from "../lib/spec";
 import { fieldWords, membershipText, sweepsOf, sweepsOfRun, valueName } from "../lib/sweeps";
 import { HOLDS_RHO } from "../lib/thresholds";
+import { DirectTotal } from "./DirectTotal";
 import { EdgeVerificationPanel } from "./EdgeResults";
 import { FlagMark } from "./Forest";
 import { runView, useStore } from "../store/app";
@@ -60,7 +61,15 @@ export function CompareView() {
   const liveA = useStore((st) => (aId ? st.live[aId] : undefined));
   const liveB = useStore((st) => (bId ? st.live[bId] : undefined));
   const select = useStore((st) => st.select);
-  const selection = useStore((st) => st.selection);
+  const chosen = useStore((st) => st.selection);
+  // A direct attribution beside patching or ablation of the same heads: two measures, drawn against
+  // each other. The runs may intervene and read at different positions, so a head is chosen in both.
+  const candidate = useMemo(() => directPair(da, db), [da, db]);
+  const [againstNote, setAgainstNote] = useState<string | null>(null);
+  // Two such runs on other prompts or models are compared like any others, with a note.
+  const pair = againstNote ? null : candidate;
+  const selection = useMemo(() => (pair && chosen ? { ...chosen, positionKey: undefined } : chosen), [pair, chosen]);
+  const [against, setAgainst] = useState<DirectAgainstTotal | null>(null);
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const [error, setError] = useState<{ text: string; note: boolean } | null>(null);
 
@@ -87,6 +96,20 @@ export function CompareView() {
       cancelled = true;
     };
   }, [aId, bId, bothFinished]);
+
+  useEffect(() => {
+    setAgainst(null);
+    setAgainstNote(null);
+    if (!aId || !bId || !candidate) return;
+    let cancelled = false;
+    api.directAgainstTotal(aId, bId).then(
+      (found) => !cancelled && setAgainst(found),
+      (e: Error) => !cancelled && setAgainstNote(e.message),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [aId, bId, candidate]);
 
   // Runs with results: finished, or stopped early with what finished kept.
   const finished = runs.filter((r) => r.status === "finished" || r.partial || r.id === aId || r.id === bId);
@@ -159,6 +182,8 @@ export function CompareView() {
               ? words.title
               : robust
                 ? "Robustness check"
+                : pair
+                  ? "Direct effect against total effect"
                 : da && db
                   ? titleA === titleB
                     ? `Two runs of ${titleA}`
@@ -170,6 +195,8 @@ export function CompareView() {
               ? words.subtitle
               : robust
                 ? "The same sweep rerun with one methodological choice changed. Conclusions that change are flagged on the map."
+                : pair
+                  ? "What each head writes straight into the answer, against what changes when it is replaced. A head with only a total effect works through later parts of the model."
                 : "Two runs over the same sites, for example the same sweep on two datasets or on two models of the same architecture."}
           </p>
         </div>
@@ -180,7 +207,7 @@ export function CompareView() {
             onChange={(m) => useStore.setState({ compareMode: m })}
             options={[
               { value: "side", label: "Side by side" },
-              { value: "diff", label: "Difference (B − A)", disabled: !comparison?.same_layout },
+              { value: "diff", label: "Difference (B − A)", disabled: !comparison?.same_layout || !!pair },
             ]}
           />
         </div>
@@ -249,7 +276,7 @@ export function CompareView() {
           })}
         </section>
       )}
-      {error && <Callout tone={error.note ? "info" : "error"}>{error.text}</Callout>}
+      {error && !against && <Callout tone={error.note ? "info" : "error"}>{error.text}</Callout>}
       {comparison && (comparison.partial_a || comparison.partial_b) && (
         <Callout title="A run here stopped before it finished">
           {[
@@ -262,7 +289,10 @@ export function CompareView() {
         </Callout>
       )}
 
-      {comparison && <Verdict comparison={comparison} robust={robust} check={check} />}
+      {pair && against && <DirectTotal data={against} direct={pair.direct.experiment} total={pair.total.experiment} where={pair.total.scope.kind === "heads" ? `at ${positionText(pair.total.scope.position)}` : ""} selection={selection} />}
+      {againstNote && <Callout tone="info">{againstNote}</Callout>}
+      {pair && !against && <p className={s.small}><Spinner /> Reading both runs…</p>}
+      {comparison && !pair && <Verdict comparison={comparison} robust={robust} check={check} />}
 
       {check === "edges" && aId && (
         <EdgeVerificationPanel
@@ -277,7 +307,7 @@ export function CompareView() {
       )}
       {/* Edges are drawn in each run's results; here they are compared in the tables. */}
       {layout && layout.kind !== "sites" && layout.kind !== "edges" && aId && bId && (
-        mode === "diff" && comparison?.same_layout ? (
+        mode === "diff" && comparison?.same_layout && !pair ? (
           <div className={c.panel}>
             <div className={c.panelHead}>
               <span className={s.panelTitle}>{effectA === effectB ? `Difference in ${effectA.toLowerCase()}, B − A` : "Difference, B − A"}</span>
@@ -334,16 +364,16 @@ export function CompareView() {
           resultA={siteA ? va.results[siteA.index] : undefined}
           resultB={siteB ? vb.results[siteB.index] : undefined}
           effects={{ A: effectA, B: effectB }}
-          refused={error !== null}
+          refused={error !== null || !!pair}
           finished={bothFinished}
-          comparison={comparison}
+          comparison={pair ? null : comparison}
           aId={aId}
           bId={bId}
           flagged={!!siteA && flaggedKeys.has(siteKey(siteA))}
         />
       )}
 
-      {comparison && <ChangesTable changes={comparison.changes} topK={comparison.top_k} selected={siteA ?? siteB} />}
+      {comparison && !pair && <ChangesTable changes={comparison.changes} topK={comparison.top_k} selected={siteA ?? siteB} />}
     </div>
   );
 }

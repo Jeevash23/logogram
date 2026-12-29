@@ -28,6 +28,7 @@ import type {
   DeviceCheck,
   EdgePlan,
   EdgeVerification,
+  DirectAgainstTotal,
   EffectsByPrompt,
   Environment,
   EstimateResponse,
@@ -479,6 +480,9 @@ export const api = {
     post<FeatureWrites>("/api/sae/writes", body),
   siteDetail: (id: string, site: number) =>
     get<SiteDetail>(`/api/runs/${encodeURIComponent(id)}/sites/${site}`),
+  /** Each head's direct effect in one run beside its total effect in the other. */
+  directAgainstTotal: (a: string, b: string) =>
+    get<DirectAgainstTotal>(`/api/compare/direct?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`),
   effectsByPrompt: (id: string, value: "effect" | "delta") =>
     get<EffectsByPrompt>(`/api/runs/${encodeURIComponent(id)}/prompts?value=${value}`),
   compare: (a: string, b: string) =>

@@ -141,3 +141,45 @@ def test_a_direct_attribution_has_no_gap_and_an_old_run_reads_as_well(
         out = effects_by_prompt(old, run_id, value="delta")
         assert out["sites"] and all(v is not None for v in out["values"][0])
         assert all(g is not None for g in out["gaps"])
+
+
+# -- direct against total effect ---------------------------------------------------------------------
+
+
+def test_direct_and_total_effects_pair_each_head_of_both_runs(tiny_backend, project, spec_factory):
+    from logogram.compare import CompareError, direct_against_total
+
+    heads = {"kind": "heads", "position": {"kind": "last"}}
+    attribution = {"kind": "direct_logit_attribution", "prompts": "clean"}
+    direct = _run(project, tiny_backend, spec_factory, experiment=attribution, scope=heads)
+    total = _run(project, tiny_backend, spec_factory)  # at all positions, as Compare refused
+    out = direct_against_total(project, total, direct)
+    assert (out["direct"], out["total"], out["n_prompts"]) == (direct, total, 12)
+    # The order the two runs are given in changes nothing.
+    assert direct_against_total(project, direct, total) == out
+    saved = {}
+    for name, run_id in (("direct", direct), ("total", total)):
+        rows = pq.read_table(project.run_dir(run_id) / "results.parquet").to_pylist()
+        for r in rows:
+            saved.setdefault((name, r["layer"], r["head"]), []).append(r["effect"])
+    n = tiny_backend.info.n_layers * tiny_backend.info.n_heads
+    assert len(out["points"]) == n
+    for p in out["points"]:
+        for name in ("direct", "total"):
+            mean = np.mean(saved[name, p["layer"], p["head"]])
+            assert p[name]["mean"] == pytest.approx(mean)
+            assert p[name]["lo"] <= p[name]["mean"] <= p[name]["hi"]
+    strength = [max(abs(p["direct"]["mean"]), abs(p["total"]["mean"])) for p in out["points"]]
+    assert strength == sorted(strength, reverse=True)
+
+    # Anything else is refused in words.
+    with pytest.raises(CompareError, match="need a direct attribution of every head"):
+        direct_against_total(project, total, total)
+    other = _run(
+        project,
+        tiny_backend,
+        spec_factory,
+        dataset={"path": "datasets/ioi.jsonl", "limit": 6},
+    )
+    with pytest.raises(CompareError, match="different prompts"):
+        direct_against_total(project, direct, other)

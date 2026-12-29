@@ -435,6 +435,25 @@ export interface Reproduction {
   text: string;
 }
 
+/** Each head's direct effect beside its total effect (logogram.compare.direct_against_total). */
+export interface DirectAgainstTotal {
+  /** The run each measure comes from. */
+  direct: string;
+  total: string;
+  points: DirectTotalPoint[];
+  n_prompts: number;
+  direct_ci: number;
+  total_ci: number;
+}
+
+export interface DirectTotalPoint {
+  layer: number;
+  head: number;
+  label: string;
+  direct: Stat;
+  total: Stat;
+}
+
 /** The prompts that share a value of a meta field, and their mean at each site. */
 export interface PromptGroup {
   name: string;

@@ -1195,6 +1195,26 @@ class Comparison(_Out):
     partial_b: PartialRun | None = None
 
 
+class DirectTotalPoint(_Out):
+    layer: int
+    head: int
+    label: str
+    direct: dict[str, float | None]
+    total: dict[str, float | None]
+
+
+class DirectAgainstTotal(_Out):
+    """Each head's direct effect beside its total effect (logogram.compare.direct_against_total)."""
+
+    # The run each measure comes from.
+    direct: str
+    total: str
+    points: list[DirectTotalPoint]
+    n_prompts: int
+    direct_ci: float
+    total_ci: float
+
+
 class EnvironmentOut(_Out):
     """What the server's numbers can depend on beyond a spec (logogram.system.environment)."""
 

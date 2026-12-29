@@ -1,5 +1,5 @@
 // What Compare says about a site and its scale, in words.
-import type { Comparison, Spec } from "../api/types";
+import type { Comparison, RunDetail, Spec } from "../api/types";
 
 /** What the B − A figure of the selected site is, or why there is none. `refused` says the runs
  * can't be compared, and `finished` that both have ended. */
@@ -41,4 +41,13 @@ export function checkWords(check: Check, a: Spec): { title: string; subtitle: st
       ? "A estimates every edge to first order; B path-patches the strongest of them, one at a time. Where they disagree, the estimate is flagged."
       : "A estimates every site to first order; B patches the strongest of them for real. Where they disagree, the estimate is flagged.",
   };
+}
+
+/** A direct attribution of every head and a patching or ablation run of every head, in either order:
+ * two finished runs whose heads can be read as a direct against a total effect. Null for any other. */
+export function directPair(a: RunDetail | undefined, b: RunDetail | undefined): { direct: Spec; total: Spec } | null {
+  const runs = [a, b].flatMap((r) => (r?.summary?.layout.kind === "heads" ? [r.spec] : []));
+  const direct = runs.find((r) => r.experiment.kind === "direct_logit_attribution");
+  const total = runs.find((r) => r.experiment.kind === "activation_patching" || r.experiment.kind === "ablation");
+  return direct && total ? { direct, total } : null;
 }

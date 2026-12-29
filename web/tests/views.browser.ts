@@ -55,3 +55,57 @@ test("effects by prompt say what is missing", async ({ page }) => {
   await page.reload();
   await expect(section.getByText("This run has no results yet.")).toBeVisible();
 });
+
+/** What a request beside the page's own says: where it comes from, and the open project. */
+async function asked(page: Page): Promise<Record<string, string>> {
+  const state = await (await page.request.get("/api/state")).json();
+  return { origin: new URL(page.url()).origin, "x-logogram-project": state.project.session_id };
+}
+
+/** Run a spec made from the fixture run's own, and wait until it has finished. */
+async function runLike(page: Page, name: string, change: Record<string, unknown>): Promise<{ id: string; source: string }> {
+  const headers = await asked(page);
+  const list = async () => (await (await page.request.get("/api/runs", { headers })).json()) as { id: string; name: string; status: string }[];
+  const source = (await list()).find((r) => r.name === "Without BOS")?.id as string;
+  const { spec } = await (await page.request.get(`/api/runs/${source}`, { headers })).json();
+  const started = await page.request.post("/api/runs", { data: { spec: { ...spec, name, ...change } }, headers });
+  expect(started.ok(), await started.text()).toBe(true);
+  const id = (await started.json()).run_id as string;
+  await expect.poll(async () => (await list()).find((r) => r.id === id)?.status, { timeout: 60_000 }).toBe("finished");
+  return { id, source };
+}
+
+test("a direct attribution is drawn against patching, one dot per head", async ({ page }) => {
+  await page.goto("/?token=browser-test-token");
+  const { id, source } = await runLike(page, "Direct effects", {
+    experiment: { kind: "direct_logit_attribution", prompts: "clean" },
+    scope: { kind: "heads", position: { kind: "last" } },
+  });
+  try {
+    await page.getByRole("button", { name: "Evidence", exact: true }).click();
+    await page.getByRole("button", { name: "Compare runs", exact: true }).click();
+    await page.getByLabel("Run A").selectOption(source);
+    await page.getByLabel("Run B").selectOption(id);
+    const section = page.getByRole("region", { name: "Direct effect against total effect" });
+    const chart = section.getByRole("group", { name: /^Direct effect against total effect of 8 heads/ });
+    await expect(chart).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Direct effect against total effect");
+    // Two measures: nothing is subtracted, and no verdict compares them.
+    await expect(page.getByRole("radio", { name: "Difference (B − A)" }).or(page.getByRole("button", { name: "Difference (B − A)" }))).toBeDisabled();
+    await expect(page.getByText("Spearman rank correlation", { exact: false })).toHaveCount(0);
+    await expectAccessible(page, "Direct against total effect");
+    // A head chosen from the keyboard is read out, and is the one chosen in both runs.
+    await chart.focus();
+    await page.keyboard.press("End");
+    const said = section.locator('[aria-live="polite"]');
+    await expect(said).toHaveText(/^L\d H\d total [+−]\d\.\d{3} \(95% CI .+\) · direct [+−]?\d\.\d{3} \(95% CI .+\)$/);
+    const both = page.getByRole("region", { name: "The selected site in both runs" });
+    await expect(both).toContainText("Run A: normalized effect");
+    await expect(both).toContainText("Run B: share of logit diff");
+    await expect(both).toContainText("B − A: not computed for these runs.");
+    await section.getByText("View values as a table").click();
+    await expect(section.getByRole("table").getByRole("row")).toHaveCount(9);
+  } finally {
+    await page.request.delete(`/api/runs/${id}`, { headers: await asked(page) });
+  }
+});

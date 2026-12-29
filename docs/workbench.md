@@ -118,7 +118,8 @@ circuit. Open the GPT-2 examples to investigate a trained model.
   Choosing a cell opens that site and that prompt.
 * **Compare runs** puts two runs side by side, or their difference, with paired differences
   prompt by prompt where they measured the same prompts (see
-  [compare two runs](guides/compare-runs.md)).
+  [compare two runs](guides/compare-runs.md)). A direct attribution beside patching or ablation is
+  drawn as each head's direct effect against its total effect.
 * **Sweeps** shows a sweep: one spec run across several seeds, datasets or checkpoints, and which
   sites show consistent direction with overlapping intervals (see [sweeps](guides/sweeps.md)).
 * **Research notes** keeps saved selections and notes, to reopen, edit or delete. **Save
