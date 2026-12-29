@@ -11,6 +11,7 @@ Commands that read runs use the project in the current folder or above it, or `-
 | [`logogram`](#logogram) | Start Logogram and open it in your browser. |
 | [`logogram activations`](#logogram-activations) | Write the activations at sites and a position, one row per prompt or text, to activations/NAME.safetensors (one float32 tensor per site, [rows, width]), with activations/NAME.json saying what they are: the model, the sites, the position, the dataset or corpus and its hash, and each row's index, side and class. |
 | [`logogram archive`](#logogram-archive) | Archive a run: it stays in the project, but out of `logogram list` and the app's history until they are asked to show archived runs. |
+| [`logogram bundle`](#logogram-bundle) | Export a numeric summary or a replication project with inputs. |
 | [`logogram check-updates`](#logogram-check-updates) | Ask PyPI whether a newer Logogram is out (sends nothing about you or your work). |
 | [`logogram compare`](#logogram-compare) | Compare two finished runs: rank correlation, top sites, conclusions that changed, and paired differences where they measured the same prompts. |
 | [`logogram corpora`](#logogram-corpora) | The project's corpora: plain texts in its corpora/ folder, for the analyses that read text rather than prompt pairs. |
@@ -51,6 +52,7 @@ Commands that read runs use the project in the current folder or above it, or `-
 | [`logogram queue clear`](#logogram-queue-clear) | Take every run out of the queue. |
 | [`logogram queue list`](#logogram-queue-list) | List the queued runs, first in line first, and say whether the queue is paused or who runs it. |
 | [`logogram queue run`](#logogram-queue-run) | Run the project's queue to the end, one run at a time, headless: overnight on a remote GPU, say. |
+| [`logogram queue split`](#logogram-queue-split) | Partition the waiting experiments and their prompts into isolated worker projects. |
 | [`logogram rename`](#logogram-rename) | Give a run a title, shown instead of its spec's name. |
 | [`logogram report`](#logogram-report) | Write a finished run as one HTML page anyone can open: its map, strongest sites, every site's numbers, the methods and where it came from. |
 | [`logogram robustness`](#logogram-robustness) | Rerun with one methodological choice changed, then compare the two runs. |
@@ -131,6 +133,24 @@ logogram archive [OPTIONS] RUN
 | Option | Takes | Default | Description |
 |---|---|---|---|
 | `--restore` | nothing | off | Bring it back from the archive instead. |
+| `--project` | path | — | Project folder (default: the one containing the current folder). |
+
+## logogram bundle
+
+Export a numeric summary or a replication project with inputs.
+
+```text
+logogram bundle [OPTIONS] RUN
+```
+
+| Argument | Takes | Description |
+|---|---|---|
+| `RUN` | text | A finished run. |
+
+| Option | Takes | Default | Description |
+|---|---|---|---|
+| `--output` / `-o` | path | required | A new ZIP file. |
+| `--include-inputs` | nothing | off | Include the prompt snapshot, notes and project run. Review before sharing. |
 | `--project` | path | — | Project folder (default: the one containing the current folder). |
 
 ## logogram check-updates
@@ -670,7 +690,7 @@ logogram projects forget PATH
 
 The project's run queue, kept in the project: add specs to it, list it, clear it, and run it to the end without the app (overnight on a remote GPU, say). The app shows the same queue.
 
-Its commands: [`logogram queue add`](#logogram-queue-add), [`logogram queue clear`](#logogram-queue-clear), [`logogram queue list`](#logogram-queue-list) and [`logogram queue run`](#logogram-queue-run).
+Its commands: [`logogram queue add`](#logogram-queue-add), [`logogram queue clear`](#logogram-queue-clear), [`logogram queue list`](#logogram-queue-list), [`logogram queue run`](#logogram-queue-run) and [`logogram queue split`](#logogram-queue-split).
 
 ## logogram queue add
 
@@ -725,6 +745,23 @@ logogram queue run [OPTIONS]
 |---|---|---|---|
 | `--project` | path | — | Project folder (default: the one containing the current folder). |
 | `--verbose` / `-v` | nothing | off | If a run fails, print its traceback. |
+
+## logogram queue split
+
+Partition the waiting experiments and their prompts into isolated worker projects. The original queue stays intact. No data is sent. Run each copy with logogram queue run.
+
+```text
+logogram queue split [OPTIONS] OUTPUT
+```
+
+| Argument | Takes | Description |
+|---|---|---|
+| `OUTPUT` | path | A new folder for the worker projects. |
+
+| Option | Takes | Default | Description |
+|---|---|---|---|
+| `--workers` | integer | required | How many independent workers. |
+| `--project` | path | — | Project folder (default: the one containing the current folder). |
 
 ## logogram rename
 

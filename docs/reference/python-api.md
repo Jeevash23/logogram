@@ -49,6 +49,7 @@ Every public name of `import logogram as lg`, from the docstrings in [`src/logog
 |---|---|
 | [`lg.activations`](#lgactivations) | The activations at `sites` and `position`, one row per prompt or text, as NumPy arrays `[rows, width]` in float64 by site (`"resid_post:6"`); nothing is written. |
 | [`lg.add_local_model`](#lgadd_local_model) | Add a model folder on this machine (config.json, the tokenizer's files and safetensors weights) under `name`: its files are hashed (`on_progress(bytes done, bytes in all, file)`), and specs then name it by `name` and that hash, never by its folder. |
+| [`lg.bundle_run`](#lgbundle_run) | Save a new ZIP with numeric measurements. |
 | [`lg.check_robustness`](#lgcheck_robustness) | Rerun with one choice changed (the experiment, or the dtype), as Check robustness does. |
 | [`lg.compare_runs`](#lgcompare_runs) | Compare two finished runs of one project: rank correlation, top-k overlap, conclusions that changed, and paired differences where they measured the same prompts. |
 | [`lg.continue_text`](#lgcontinue_text) | What `model` writes after `text`: `tokens` new tokens (1 to 64), each the most likely one (ties to the lowest token id), as the app's Your text view continues it (`plain`). |
@@ -139,6 +140,16 @@ lg.add_local_model(
 Add a model folder on this machine (config.json, the tokenizer's files and safetensors
 weights) under `name`: its files are hashed (`on_progress(bytes done, bytes in all, file)`), and specs then name it by `name` and that hash, never by its folder. Load it with
 `load_model(name)`. See `logogram.local_models` for how the hash is defined.
+
+### lg.bundle_run
+
+```python
+lg.bundle_run(run: Run, output: str | Path, *, include_inputs: bool = False) -> Path
+```
+
+Save a new ZIP with numeric measurements. Including inputs adds the prompt
+snapshot, spec, notes and results as a project. Review it before sharing.
+Weights and external or trained assets must be supplied separately.
 
 ### lg.check_robustness
 

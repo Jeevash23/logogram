@@ -17,6 +17,7 @@ _API = (
     "Sweep",
     "activations",
     "add_local_model",
+    "bundle_run",
     "check_robustness",
     "compare_runs",
     "continue_text",

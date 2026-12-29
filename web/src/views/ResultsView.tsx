@@ -944,6 +944,14 @@ function ExportMenu({ runId, detail }: { runId: string; detail: NonNullable<Retu
           <DropdownMenu.Item className={menuClasses.item} onSelect={() => void guard(async () => downloadBlob(await api.exportRun(runId, true), `${runId}-with-prompts.csv`))}>
             <Icon name="download" size={14} /> Export per-prompt CSV with prompt text
           </DropdownMenu.Item>
+          {!detail.summary?.partial && <>
+            <DropdownMenu.Item className={menuClasses.item} onSelect={() => void guard(async () => downloadBlob(await api.runBundle(runId, false), "measurements.zip"))}>
+              <Icon name="download" size={14} /> Numeric evidence only (ZIP)
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={menuClasses.item} onSelect={() => void guard(async () => downloadBlob(await api.runBundle(runId, true), "replication.zip"))}>
+              <Icon name="download" size={14} /> Replication project with prompts and notes (ZIP)
+            </DropdownMenu.Item>
+          </>}
           {hasMap && (
             <>
               {kind !== "neurons" && (

@@ -4,7 +4,7 @@ Logogram can run on a machine you reach over SSH, such as a rented GPU, while yo
 browser on your own computer. Everything still runs on the remote machine, which still listens on
 127.0.0.1 only: SSH carries the page to you.
 
-The README's [Running on a remote GPU](../../README.md#running-on-a-remote-gpu) is the guide:
+The handbook's [Running on a remote GPU](../handbook.md#running-on-a-remote-gpu) is the guide:
 installing on the remote machine, starting Logogram there without a browser inside `tmux`,
 forwarding the port, opening the printed address, forwarding another local port with
 `--forwarded-port`, where projects, models and settings live, and copying runs back.

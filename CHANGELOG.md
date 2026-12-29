@@ -19,6 +19,9 @@ What changed in each version of Logogram.
   The model dialog preselects its saved checkpoint and offers a way back once it loads.
 - Guided setup, compact results, visible weak-baseline warnings, intervals and preference
   flips next to the top estimate. The prompt counter starts at one. Dataset indices stay zero-based.
+- Export numerical evidence or an input-inclusive project with checksums. Split a queue
+  into isolated worker projects.
+- The README is short. The full text it held is now the [handbook](docs/handbook.md).
 
 ## 0.8.0 (2026-11-26)
 

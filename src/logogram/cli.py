@@ -1630,6 +1630,30 @@ _VERDICTS = {
 
 
 @app.command()
+def bundle(
+    run: Annotated[str, typer.Argument(help="A finished run.")],
+    output: Annotated[Path, typer.Option("--output", "-o", help="A new ZIP file.")],
+    include_inputs: Annotated[
+        bool,
+        typer.Option(
+            "--include-inputs",
+            help="Include the prompt snapshot, notes and project run. Review before sharing.",
+        ),
+    ] = False,
+    project_dir: Annotated[Path | None, ProjectOption] = None,
+) -> None:
+    """Export a numeric summary or a replication project with inputs."""
+    from logogram.bundles import save_bundle
+
+    project = _open_project(project_dir, Path(run) if Path(run).exists() else None)
+    try:
+        save_bundle(project, _run_id(project, run), output, inputs=include_inputs)
+    except (OSError, ValueError) as exc:
+        raise _fail(str(exc)) from exc
+    typer.echo(f"Wrote {output}")
+
+
+@app.command()
 def export(
     run: Annotated[str, typer.Argument(help="A finished run.")],
     output: Annotated[
@@ -2414,6 +2438,26 @@ def queue_add(
         raise _fail(str(exc)) from exc
     waiting = "1 run waits" if n == 1 else f"{n} runs wait"
     typer.echo(f"Queued “{spec.name}”. {waiting} in the queue. {_queue_standing(project, n)}")
+
+
+@queue_app.command("split")
+def queue_split(
+    output: Annotated[Path, typer.Argument(help="A new folder for the worker projects.")],
+    workers: Annotated[int, typer.Option("--workers", help="How many independent workers.")],
+    project_dir: Annotated[Path | None, ProjectOption] = None,
+) -> None:
+    """Partition the waiting experiments and their prompts into isolated worker projects.
+    The original queue stays intact. No data is sent. Run each copy with logogram queue run."""
+    from logogram.workers import split_queue
+
+    project = _open_project(project_dir)
+    try:
+        plan = split_queue(project, output, workers)
+    except (ValueError, OSError) as exc:
+        raise _fail(str(exc)) from exc
+    typer.echo(
+        f"Prepared {len(plan['jobs'])} experiments across {workers} workers. The source queue is unchanged."
+    )
 
 
 @queue_app.command("list")

@@ -57,4 +57,30 @@ gradient colors cannot change which edges were patched. In Python,
 `strongest`. Its `per_prompt` table contains raw metrics. Prompt intervals
 condition on the selected edges and control draws. They omit selection uncertainty.
 
+## 4. Share or divide the work
+
+```bash
+logogram bundle RUN --output measurements.zip
+logogram bundle RUN --output replication.zip --include-inputs
+logogram queue split batch --workers 2
+logogram queue run --project batch/worker-01
+```
+
+The default archive contains only numerical site summaries and method metadata.
+It is view-only and even numerical information can be sensitive. The input option
+adds a project with the verified prompt snapshot, spec, notes, per-prompt
+measurements, dependency versions and result files. Inspect before sharing.
+Verify SHA256SUMS inside the extracted directory. Open its project folder to view
+History. Supply the pinned weights, separate discovery runs, trained assets or
+directions for reruns. In Python use `lg.bundle_run(run, "replication.zip", include_inputs=True)`.
+
+Splitting distributes waiting experiments round-robin across new projects, leaves
+the source queue unchanged and records assignments and hashes in assignment.json.
+Each project contains prompt text. Copy the entire worker directory including
+hidden files only to approved workers. Run each worker once and collect its
+projects separately. The split command performs no transfer, remote launch,
+result merge or single-model sharding. Published models and SAEs need full
+commit hashes. Local models must already be available by hash on each worker.
+Project SAEs, directions and trained lenses need the original project.
+
 See the [validation record](validation.md) for a measured example and its limitations.

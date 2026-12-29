@@ -399,6 +399,7 @@ export const api = {
   exportRun: (id: string, text = false) =>
     request<Blob>("GET", `/api/runs/${encodeURIComponent(id)}/export.csv${text ? "?text=true" : ""}`, undefined, "blob"),
   exportSites: (id: string) => request<Blob>("GET", `/api/runs/${encodeURIComponent(id)}/sites.csv`, undefined, "blob"),
+  runBundle: (id: string, inputs: boolean) => request<Blob>("GET", `/api/runs/${encodeURIComponent(id)}/bundle.zip?inputs=${inputs}`, undefined, "blob"),
   runReport: (id: string) => request<Blob>("GET", `/api/runs/${encodeURIComponent(id)}/report.html`, undefined, "blob"),
   runFigure: (id: string, value: "effect" | "delta", unit: boolean) =>
     request<Blob>("GET", `/api/runs/${encodeURIComponent(id)}/figure.svg?value=${value}&unit=${unit}`, undefined, "blob"),

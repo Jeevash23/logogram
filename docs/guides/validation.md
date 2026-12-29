@@ -8,6 +8,7 @@ cross-check on the calculation. Repeats by independent laboratories are still ne
 | Head patching | Induction toy, all eight heads against raw Transformers hooks, effect tolerance 0.0001 and exact preference-flip counts | GPT-2 IOI, three selected heads checked by [a separate script](../../scripts/check_ioi_heads.py). See [the replication guide](replicate-ioi.md). |
 | Edge attribution and joint interventions | GPT-2, NeoX, Llama and Qwen2 tiny configurations, grouped keys and values, cached and streamed masks, identity mismatches | GPT-2 IOI pilot below. Separate raw-weight replay covers the two joint interventions and all-edge endpoint. Gradient ranking and random draws have no external replication here. |
 | ACDC | Pruning, retained edges, deterministic replay and consistency against equivalent edge patches | No independent full-size ACDC comparison in this pilot. |
+| Worker projects | Local queue partition and execution with the same model revision | Independent jobs. |
 
 ## Public IOI circuit pilot
 

@@ -55,6 +55,7 @@ __all__ = [
     "Sweep",
     "activations",
     "add_local_model",
+    "bundle_run",
     "check_robustness",
     "compare_runs",
     "continue_text",
@@ -743,6 +744,17 @@ def compare_runs(a: Run, b: Run) -> dict[str, Any]:
     if a.project.root != b.project.root:
         raise LogogramError("Both runs must belong to the same project.")
     return compare.compare_runs(a.project, a.id, b.id)
+
+
+def bundle_run(run: Run, output: str | Path, *, include_inputs: bool = False) -> Path:
+    """Save a new ZIP with numeric measurements. Including inputs adds the prompt
+    snapshot, spec, notes and results as a project. Review it before sharing.
+    Weights and external or trained assets must be supplied separately."""
+    from logogram.bundles import save_bundle
+
+    path = Path(output)
+    save_bundle(run.project, run.id, path, inputs=include_inputs)
+    return path
 
 
 def verify_run(

@@ -7,6 +7,8 @@ the app and the methods, from a first run to the exact definition of every numbe
 
 ## Start here
 
+See the [complete handbook](handbook.md) for setup, methods, examples and troubleshooting.
+
 * [Getting started](getting-started.md): install Logogram, open the IOI example, run it, and read
   the map, the inspector and the logogram.
 * [The workbench](workbench.md): what each workspace and view is for.
@@ -26,7 +28,7 @@ the same four, and walks through the first in moving figures.
 | [What does adding a direction do?](concepts/choosing-a-method.md#what-does-adding-a-direction-do) | How the answer moves when the model is pushed along a direction. | [Steering](concepts/steering.md) |
 
 [Test a frozen head or edge circuit](guides/frozen-circuits.md) covers joint
-interventions on new prompts. The [validation record](guides/validation.md)
+interventions on new prompts, replication bundles and worker projects. The [validation record](guides/validation.md)
 lists the measurements made with independent code and what remains untested.
 
 ## Concepts

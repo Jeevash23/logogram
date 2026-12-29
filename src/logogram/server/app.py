@@ -2337,6 +2337,31 @@ def create_app(
             headers={"content-disposition": f'attachment; filename="{run_id}-sites.csv"'},
         )
 
+    @app.get("/api/runs/{run_id}/bundle.zip")
+    def bundle_run(run_id: str, inputs: bool = False) -> StreamingResponse:
+        """Export numeric evidence by default. Input snapshots require explicit choice."""
+        from tempfile import TemporaryFile
+
+        from starlette.background import BackgroundTask
+
+        from logogram.bundles import CHUNK, write_bundle
+
+        project = state.require_project()
+        _finished(project, run_id)
+        stream = TemporaryFile(mode="w+b")  # noqa: SIM115 - closed by the response
+        try:
+            write_bundle(project, run_id, stream, inputs=inputs)
+            stream.seek(0)
+            return StreamingResponse(
+                iter(lambda: stream.read(CHUNK), b""),
+                media_type="application/zip",
+                headers={"content-disposition": 'attachment; filename="evidence.zip"'},
+                background=BackgroundTask(stream.close),
+            )
+        except BaseException:
+            stream.close()
+            raise
+
     @app.get("/api/runs/{run_id}/report.html")
     def report_run(run_id: str, hardware: bool = False) -> Response:
         """The run as one self-contained HTML page, to download and pass on."""
