@@ -53,5 +53,5 @@ test("native graph, checkpoint listing and two-stage replay", async ({ page }) =
   expect((await sent).postDataJSON()).toEqual({devices:["cpu","cpu"],microbatch_size:2});
   await expect(page.getByRole("main")).toContainText("Without BOS · pipeline",{timeout:60000});
   await expect(page.getByRole("main").getByText(/preference flips/).first()).toBeVisible({timeout:60000});
-  await expect(page.getByRole("main").getByRole("button",{name:"Export",exact:true})).toBeVisible();
+  await expect(page.getByRole("main").getByRole("button",{name:"More",exact:true})).toBeVisible();
 });

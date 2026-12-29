@@ -95,12 +95,12 @@ circuit. Open the GPT-2 examples to investigate a trained model.
 
 ## Evidence: read what happened
 
-* **Results** shows the open run: its title, method and notes, the figures at a glance, the map
-  with its scale, a forest plot of the strongest sites with their intervals, and the actions:
-  **Check robustness**, **Rerun**, **Sweep…**, **Verify top 10 by patching** (for attribution
+* **Results** shows the open run: its title, method, baseline and notes, the map with its scale, the
+  strongest or selected effect beside it, a forest plot of the strongest sites with their
+  intervals, and the actions: **Check robustness**, **Verify top 10 by patching** (for attribution
   patching), **Verify top 20 by path patching** (for edge attribution), **Test the top sites as a
-  circuit**, and **Export** (the HTML report, figures and CSV; see
-  [share a result](guides/share-results.md)). **Rerun** runs the spec again exactly as it ran, as
+  circuit**, and **More**, which holds **Rerun**, **Sweep…**, the spec and the exports (the HTML
+  report, figures and CSV; see [share a result](guides/share-results.md)). **Rerun** runs the spec again exactly as it ran, as
   a new run: when it finishes, a notice says whether every per-prompt value matches the original
   exactly, as `logogram run` does, and a difference offers the two runs' comparison. A failed or
   cancelled run offers **Rerun** too, beside **Edit and rerun**, which opens its spec in the form.

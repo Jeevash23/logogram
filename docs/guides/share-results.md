@@ -6,7 +6,7 @@ project itself is a folder of plain files.
 
 ## The report
 
-**Export → Download the report (HTML)** on a finished run, `logogram report RUN` on the command
+**More → Download the report (HTML)** on a finished run, `logogram report RUN` on the command
 line, or `run.report("run.html")` in Python writes one HTML file that opens in any browser,
 without Logogram:
 
@@ -28,7 +28,7 @@ unless asked (`logogram report RUN --hardware`, or `run.report(path, hardware=Tr
 
 ## Figures, values and methods
 
-From **Export** on a finished run:
+From **More** on a finished run:
 
 * **Export figure SVG** and **Export figure PNG**: the map as shown, with the value and scale
   chosen (the normalized effect or the change, fitted or ±1). A run over neurons exports its

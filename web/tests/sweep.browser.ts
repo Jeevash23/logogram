@@ -84,7 +84,8 @@ test("a sweep over a seed: started from a run, read across its values, reached f
   await expect(main.getByRole("heading", { level: 1, name: "Donors" })).toBeVisible();
 
   // The dialog: the run's own donor seed comes first, and stands in for itself.
-  await main.getByRole("button", { name: "Sweep…", exact: true }).click();
+  await main.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sweep…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Sweep this run" });
   await expect(dialog.getByRole("radio", { name: /^Donor seed/ })).toHaveAttribute("aria-checked", "true");
   const seeds = dialog.getByRole("textbox", { name: "Donor seeds, in order" });

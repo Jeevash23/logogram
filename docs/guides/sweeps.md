@@ -23,7 +23,7 @@ run stands in for its own value, which isn't run again.
 
 ## In the app
 
-1. On a finished run's results, press **Sweep…**.
+1. On a finished run's results, choose **More → Sweep…**.
 2. Choose what to vary. For datasets, choose files of the project, or let Logogram generate them
    with the task's generator, one per seed. For revisions, type them, or list the repository's
    branches and tags from Hugging Face when you ask.

@@ -40,7 +40,13 @@ export function TokenStrip() {
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   }, []);
-  const expanded = choice ?? (height >= (view === "results" || view === "experiment" ? 820 : 760));
+  // A result measured at every position has nothing to point at in the tokens, and its map needs the
+  // room, so there the strip starts closed.
+  const everyPosition = useStore((st) => {
+    const scope = st.activeRunId ? st.runDetails[st.activeRunId]?.spec.scope : undefined;
+    return !!scope && "position" in scope && scope.position.kind === "all";
+  });
+  const expanded = choice ?? (view === "results" && everyPosition ? false : height >= (view === "results" || view === "experiment" ? 820 : 760));
   const setExpanded = (next: boolean) => {
     setExpandedState(next);
     try {

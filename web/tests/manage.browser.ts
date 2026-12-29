@@ -155,7 +155,8 @@ test("a run is rerun from its results and from the history, and says whether it 
   const said = page.getByRole("status").filter({ hasText: new RegExp(`^Rerun finished\\. Identical to ${id}: all [\\d,]+ per-prompt values match exactly\\.$`) });
 
   // From the run's results: the rerun opens as it streams, and says so when it ends.
-  await page.getByRole("button", { name: "Rerun", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Rerun", exact: true }).click();
   await expect(said).toBeVisible({ timeout: 60_000 });
   await said.getByRole("button", { name: "Dismiss" }).click();
   await idle(page);

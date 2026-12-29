@@ -1,5 +1,5 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import type { ExperimentSpec, Layout, Side, SiteBase, SiteResult, Spec, SteeringFeature, Summary } from "../api/types";
 import { Heatmap, type Axis } from "../components/Heatmap/Heatmap";
@@ -37,6 +37,9 @@ import r from "./ResultsView.module.css";
 const VERIFY_TOP = 10;
 /** How many of an edge attribution's strongest edges "Verify by path patching" measures. */
 const VERIFY_EDGES = 20;
+
+/** The results drawn as a map, which leads the page. */
+const MAPPED = new Set<Layout["kind"]>(["heads", "head_inputs", "layer_position", "layer_components", "steering", "das", "neurons"]);
 
 export function ResultsView() {
   const run = useActiveRun();
@@ -121,11 +124,53 @@ export function ResultsView() {
   const warning = summary && baselineWarning(summary.warnings);
   const held = summary?.features?.reported_on;
   const frozen = spec?.scope.kind === "sites" ? spec.scope.report_on : null;
+  // A sweep drawn as a map: the map leads, with the strongest or selected effect beside it, and the
+  // baseline is part of the method line. Runs with other figures of their own keep them in a row.
+  const pictured = !!layout && MAPPED.has(layout.kind) && !summary?.features && !summary?.steering;
+  const leading = summary && shown && estimate && !summary.probe && (
+    <div className={r.wide}>
+      <dt>{chosen ? (value === "delta" ? "Selected raw change" : "Selected effect") : value === "delta" ? "Largest raw change" : attribution ? "Largest direct effect" : summary.acdc ? "Largest change when removed" : layout?.kind === "das" ? "Strongest learned subspace" : "Strongest effect"}</dt>
+      <dd className="figure">
+        <button type="button" className={r.figureLink} onClick={() => select(selectionOfSite(shown))}>
+          <span className={r.swatch} style={{ background: color(siteValue(shown, value) ?? 0) }} aria-hidden="true" />
+          {shown.label} <span className={r.figureValue}>{signed(estimate.mean, 2)}</span>
+        </button>
+        <span className={r.interval}>
+          {estimate.lo != null && estimate.hi != null
+            ? `${run.ciLevel}% CI ${ci(estimate.lo, estimate.hi, 2)}${estimate.lo <= 0 && estimate.hi >= 0 ? " · includes zero" : ""}`
+            : "Interval unavailable"}
+          {measureOf(spec?.experiment) === "intervention" && shown.patched_logit_diff != null && <> · {shown.sign_flips}/{shown.n} preference flips</>}
+        </span>
+      </dd>
+    </div>
+  );
   const provenance = [
     status === "running" ? (elsewhere ? "Running in another process" : "Running") : status === "finished" ? `Finished ${ago(manifest?.finished_at)}` : status === "draft" ? "Not run yet" : status === "failed" ? "Failed" : "Cancelled",
     manifest?.wall_time_s !== undefined && manifest?.wall_time_s !== null ? duration(manifest.wall_time_s) : null,
     manifest?.device?.name ? `on ${manifest.device.name}` : null,
   ].filter(Boolean).join(" · ");
+
+  const controls = layout && layout.kind !== "site_sets" && layout.kind !== "edges" && layout.kind !== "probe" && (
+    <div className={r.controls}>
+      {MAPPED.has(layout.kind) && <span className={s.panelTitle}>{layoutTitle(layout)}</span>}
+      <Segmented label="Result values" value={metric} onChange={mapMetric => useStore.setState({ mapMetric })} options={[{ value: "effect", label: words.effect }, { value: "delta", label: words.delta }]} />
+      <Segmented label="Result scale" value={scaleMode} onChange={scaleMode => useStore.setState({ scaleMode })} options={[{ value: "auto", label: "Fit" }, { value: "unit", label: "±1", disabled: metric !== "effect" }]} />
+      {layout.kind !== "neurons" && <Checkbox checked={cellValues} onChange={(v) => useStore.setState({ cellValues: v })}>Show values</Checkbox>}
+      {MAPPED.has(layout.kind) && flagged.size > 0 && (
+        <span className={r.flagNote}>
+          <FlagMark /> {flagged.size} conclusion{flagged.size === 1 ? "" : "s"} changed in the robustness check
+        </span>
+      )}
+      <span className={r.controlsSpacer} />
+      {MAPPED.has(layout.kind) && <ScaleBar bound={bound} theme={theme} label={metric === "effect" ? words.effect : words.delta} />}
+    </div>
+  );
+  const elsewhereLinks = (
+    <div className={r.links}>
+      {layout && layout.kind !== "neurons" && layout.kind !== "head_inputs" && <Button size="small" variant="ghost" icon="explore" onClick={() => { useStore.setState({ exploreMode: "atlas" }); useStore.getState().setView("explore"); }}>Show on the model map</Button>}
+      {run.detail?.predictions && <Button size="small" variant="ghost" onClick={() => useStore.getState().setView("predictions")}>Open saved predictions</Button>}
+    </div>
+  );
 
   return (
     <div className={`${s.view} ${r.results}`}>
@@ -133,7 +178,7 @@ export function ResultsView() {
         <Logogram
           seed={run.id}
           profile={profile}
-          size={92}
+          size={76}
           className={r.glyph}
           title={profile ? "This run's logogram: layers run clockwise from the top; the ink swells outward where a layer's strongest effect is positive and inward where it is negative." : undefined}
         />
@@ -141,7 +186,7 @@ export function ResultsView() {
           <span className="eyebrow">{provenance}</span>
           <h1 className={r.title}>{title || spec?.name || run.id}</h1>
           {title && spec && title !== spec.name && <p className={r.specName}>Spec name: {spec.name}</p>}
-          {spec && <MethodsLine spec={spec} n={summary?.n_prompts ?? run.live?.nPrompts} clusters={summary?.statistics.clusters} grouped={sharesKeys(summary?.model)} />}
+          {spec && <MethodsLine spec={spec} n={summary?.n_prompts ?? run.live?.nPrompts} clusters={summary?.statistics.clusters} grouped={sharesKeys(summary?.model)} baseline={pictured && summary ? <BaselineWords summary={summary} short={measured.short} /> : null} />}
           {spec?.notes?.trim() && <RunNotes text={spec.notes.trim()} />}
           <SweepNote runId={run.id} />
           {environmentText && (
@@ -190,20 +235,9 @@ export function ResultsView() {
               <Button onClick={() => useStore.setState({ robustnessDialogOpen: true })} icon="refresh" data-tour="robustness">
                 Check robustness
               </Button>
-              <RerunButton runId={run.id} busy={job?.status === "running"} />
-              <Button
-                onClick={() => useStore.setState({ sweepDialogRun: run.id })}
-                tip="Run this spec once for each of several seeds, datasets or revisions, and see which sites hold"
-              >
-                Sweep…
-              </Button>
-              {run.detail && <ExportMenu runId={run.id} detail={run.detail} />}
-              <Button variant="ghost" onClick={() => { useStore.setState({ specSource: "run" }); useStore.getState().setView("spec"); }}>
-                Spec
-              </Button>
+              {run.detail && <RunMenu runId={run.id} detail={run.detail} busy={job?.status === "running"} finished />}
             </>
           )}
-          {partial && run.detail && <ExportMenu runId={run.id} detail={run.detail} />}
           {spec && (status === "failed" || status === "cancelled" || status === "draft") && (
             <Button
               variant={status === "draft" ? "primary" : "secondary"}
@@ -216,7 +250,9 @@ export function ResultsView() {
               {status === "draft" ? "Open in the form" : "Edit and rerun"}
             </Button>
           )}
-          {spec && (status === "failed" || status === "cancelled") && <RerunButton runId={run.id} busy={job?.status === "running"} />}
+          {partial && run.detail
+            ? <RunMenu runId={run.id} detail={run.detail} busy={job?.status === "running"} />
+            : spec && (status === "failed" || status === "cancelled") && <RerunButton runId={run.id} busy={job?.status === "running"} />}
         </div>
       </div>
 
@@ -273,7 +309,7 @@ export function ResultsView() {
       {warning && <div role="note" className={r.warning}><strong>Check the baseline. </strong>{warning}
         {metric === "effect" && <Button variant="ghost" size="small" onClick={() => useStore.setState({ mapMetric: "delta" })}>Show raw change</Button>}
       </div>}
-      {summary && (
+      {summary && !pictured && (
         <dl className={r.figures} aria-label="The run at a glance">
           {summary.acdc ? (
             <>
@@ -435,34 +471,12 @@ export function ResultsView() {
               </dd>
             </div>
           )}
-          {shown && estimate && !summary.probe && (
-            <div className={r.wide}>
-              <dt>{chosen ? (value === "delta" ? "Selected raw change" : "Selected effect") : value === "delta" ? "Largest raw change" : attribution ? "Largest direct effect" : summary.acdc ? "Largest change when removed" : layout?.kind === "das" ? "Strongest learned subspace" : "Strongest effect"}</dt>
-              <dd className="figure">
-                <button type="button" className={r.figureLink} onClick={() => select(selectionOfSite(shown))}>
-                  <span className={r.swatch} style={{ background: color(siteValue(shown, value) ?? 0) }} aria-hidden="true" />
-                  {shown.label} <span className={r.figureValue}>{signed(estimate.mean, 2)}</span>
-                </button>
-                <span className={r.interval}>
-                  {estimate.lo != null && estimate.hi != null
-                    ? `${run.ciLevel}% CI ${ci(estimate.lo, estimate.hi, 2)}${estimate.lo <= 0 && estimate.hi >= 0 ? " · includes zero" : ""}`
-                    : "Interval unavailable"}
-                  {measureOf(spec?.experiment) === "intervention" && shown.patched_logit_diff != null && <> · {shown.sign_flips}/{shown.n} preference flips</>}
-                </span>
-              </dd>
-            </div>
-          )}
+          {leading}
         </dl>
       )}
       {run.id && ranked.length > 0 && <CircuitDialog open={circuitOpen} onOpenChange={setCircuitOpen} ranked={ranked} runId={run.id} />}
-      {layout && layout.kind !== "site_sets" && layout.kind !== "edges" && layout.kind !== "probe" && <div className={r.controls}>
-        <Segmented label="Result values" value={metric} onChange={mapMetric => useStore.setState({ mapMetric })} options={[{ value: "effect", label: words.effect }, { value: "delta", label: words.delta }]} />
-        <Segmented label="Result scale" value={scaleMode} onChange={scaleMode => useStore.setState({ scaleMode })} options={[{ value: "auto", label: "Fit" }, { value: "unit", label: "±1", disabled: metric !== "effect" }]} />
-        {layout.kind !== "neurons" && <Checkbox checked={cellValues} onChange={(v) => useStore.setState({ cellValues: v })}>Show values</Checkbox>}
-        <span className={r.controlsSpacer} />
-        {layout.kind !== "neurons" && layout.kind !== "head_inputs" && <Button size="small" variant="ghost" icon="explore" onClick={() => { useStore.setState({ exploreMode: "atlas" }); useStore.getState().setView("explore"); }}>Show on the model map</Button>}
-        {run.detail?.predictions && <Button size="small" variant="ghost" onClick={() => useStore.getState().setView("predictions")}>Open saved predictions</Button>}
-      </div>}
+      {controls}
+      {layout?.kind === "sites" && elsewhereLinks}
       {layout?.kind === "site_sets" && (
         <CircuitResults
           sites={run.sites}
@@ -477,15 +491,7 @@ export function ResultsView() {
       )}
       {layout?.kind === "neurons" && (
         <div className={r.heat}>
-          <div className={r.heatHead}>
-            <span className={s.panelTitle}>{layoutTitle(layout)}</span>
-            {flagged.size > 0 && (
-              <span className={r.flagNote}>
-                <FlagMark /> {flagged.size} conclusion{flagged.size === 1 ? "" : "s"} changed in the robustness check
-              </span>
-            )}
-            <ScaleBar bound={bound} theme={theme} label={metric === "effect" ? words.effect : words.delta} />
-          </div>
+          {leading && <dl className={r.lead}>{leading}</dl>}
           <NeuronResults
             layout={layout}
             sites={run.sites}
@@ -500,6 +506,7 @@ export function ResultsView() {
             running={status === "running"}
             partial={!!partial}
           />
+          {elsewhereLinks}
         </div>
       )}
       {layout?.kind === "edges" && run.id && (
@@ -548,16 +555,8 @@ export function ResultsView() {
       )}
       {layout && layout.kind !== "sites" && layout.kind !== "site_sets" && layout.kind !== "neurons" && layout.kind !== "edges" && layout.kind !== "probe" && (
         <div className={r.grid}>
+          {pictured && leading && <dl className={r.lead}>{leading}</dl>}
           <div className={r.heat} data-tour="map">
-            <div className={r.heatHead}>
-              <span className={s.panelTitle}>{layoutTitle(layout)}</span>
-              {flagged.size > 0 && (
-                <span className={r.flagNote}>
-                  <FlagMark /> {flagged.size} conclusion{flagged.size === 1 ? "" : "s"} changed in the robustness check
-                </span>
-              )}
-              <ScaleBar bound={bound} theme={theme} label={metric === "effect" ? words.effect : words.delta} />
-            </div>
             <ResultsHeatmap
               layout={layout}
               sites={run.sites}
@@ -573,6 +572,7 @@ export function ResultsView() {
               running={status === "running"}
               partial={!!partial}
             />
+            {elsewhereLinks}
           </div>
           <div className={r.side}>
             {(layout.kind === "heads" || layout.kind === "head_inputs") && (
@@ -753,33 +753,88 @@ function ResultsHeatmap({
   const selectedC = selectedSite?.col ?? null;
   const selected = useMemo(() => (selectedR !== null && selectedC !== null ? { r: selectedR, c: selectedC } : null), [selectedR, selectedC]);
   const tokenAxis = layout.kind === "layer_position" && layout.cols[0]?.clean !== undefined;
+  const place = useRef<HTMLDivElement>(null);
+  const room = useRoomBelow(place);
   return (
-    <Heatmap
-      rows={rows}
-      cols={cols}
-      value={value}
-      color={color}
-      theme={theme}
-      rowTitle={layout.row_title}
-      colTitle={layout.kind === "layer_position" ? (tokenAxis ? "Position (clean tokens of prompt 0)" : "Named position") : layout.col_title}
-      tokens={tokenAxis}
-      cellMax={layout.kind === "layer_components" ? 60 : layout.kind === "heads" || layout.kind === "head_inputs" ? 44 : 34}
-      aspect={layout.kind === "layer_components" ? 0.45 : 1}
-      showValues={showValues}
-      format={formatCell}
-      fade={running}
-      missing={partial ? "Not measured" : undefined}
-      selected={selected}
-      flagged={isFlagged}
-      onSelect={onSelect}
-      tooltip={tooltip}
-      ariaLabel={`${layoutTitle(layout)} results`}
-    />
+    <div ref={place}>
+      <Heatmap
+        rows={rows}
+        fitHeight={room}
+        stretch={layout.kind === "layer_components" ? 1 : 1.75}
+        cols={cols}
+        value={value}
+        color={color}
+        theme={theme}
+        rowTitle={layout.row_title}
+        colTitle={layout.kind === "layer_position" ? (tokenAxis ? "Position (clean tokens of prompt 0)" : "Named position") : layout.col_title}
+        tokens={tokenAxis}
+        cellMax={layout.kind === "layer_components" ? 60 : layout.kind === "heads" || layout.kind === "head_inputs" ? 44 : 34}
+        aspect={layout.kind === "layer_components" ? 0.45 : 1}
+        showValues={showValues}
+        format={formatCell}
+        fade={running}
+        missing={partial ? "Not measured" : undefined}
+        selected={selected}
+        flagged={isFlagged}
+        onSelect={onSelect}
+        tooltip={tooltip}
+        ariaLabel={`${layoutTitle(layout)} results`}
+      />
+    </div>
   );
 }
 
+/** The height between an element's top, with its view scrolled to the start, and the foot of that
+ * view: the room a map has on the first screen. It is read again when the window, the token strip or
+ * what is above the element changes height. */
+function useRoomBelow(ref: RefObject<HTMLElement | null>): number | null {
+  const [room, setRoom] = useState<number | null>(null);
+  const measure = useCallback(() => {
+    const element = ref.current;
+    const pane = element?.closest<HTMLElement>("[data-view-pane]");
+    if (!element || !pane) return;
+    const top = element.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
+    setRoom(Math.floor(pane.clientHeight - top));
+  }, [ref]);
+  // After every render, since what stands above may have come or gone, and whenever a part changes size.
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const pane = ref.current?.closest<HTMLElement>("[data-view-pane]");
+    if (!pane) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(pane);
+    for (const part of pane.firstElementChild?.children ?? []) observer.observe(part);
+    return () => observer.disconnect();
+  }, [ref, measure]);
+  return room;
+}
+
+/** The baseline in the method line: the two prompts' scores and the gap between them, or, for a direct
+ * attribution, the score it splits and what each part of the model writes of it. */
+function BaselineWords({ summary, short }: { summary: Summary; short: string }) {
+  if (summary.direct) {
+    const d = summary.direct;
+    return <>
+      {d.prompts} logit diff <strong>{signed(d.logit_diff)}</strong>, of which attention writes <strong>{signed(d.attention)}</strong>,
+      MLPs <strong>{signed(d.mlp)}</strong>, embeddings and biases <strong>{signed((d.embeddings ?? 0) + (d.biases ?? 0))}</strong>
+    </>;
+  }
+  const { clean, corrupt, gap } = summary.baseline;
+  return <>
+    {short} <strong>{signed((clean.metric ?? clean.logit_diff).mean)}</strong> clean,{" "}
+    <strong>{signed((corrupt.metric ?? corrupt.logit_diff).mean)}</strong> corrupt, gap <strong>{num(gap.mean)}</strong>
+  </>;
+}
+
 /** The method as one quiet line: every choice that can change a number, in reading order. */
-function MethodsLine({ spec, n, clusters, grouped = false }: { spec: Spec; n: number | undefined; clusters?: number | null; grouped?: boolean }) {
+function MethodsLine({ spec, n, clusters, grouped = false, baseline }: {
+  spec: Spec;
+  n: number | undefined;
+  clusters?: number | null;
+  grouped?: boolean;
+  /** What the model did before anything was intervened on, for a run whose figures aren't in a row. */
+  baseline?: ReactNode;
+}) {
   const e = spec.experiment;
   const scope = spec.scope;
   const site =
@@ -842,6 +897,7 @@ function MethodsLine({ spec, n, clusters, grouped = false }: { spec: Spec; n: nu
           : spec.metric.kind === "readout"
             ? `reading ${readoutText(spec.metric)}, normalized by ${spec.metric.normalization === "dataset_gap" ? "the dataset gap" : "each prompt's gap"}`
             : `${metricWords(spec.metric).label}, normalized by ${spec.metric.normalization === "dataset_gap" ? "the dataset gap" : "each prompt's gap"}`}
+      {baseline && <><span className={r.sep}>·</span>{baseline}</>}
       {n !== undefined && <><span className={r.sep}>·</span>n = {count(n)}</>}
       {spec.tokenization.chat_template && <><span className={r.sep}>·</span>prompts {chatTemplateText(spec.tokenization.chat_template)}</>}
       <span className={r.sep}>·</span>{Math.round(spec.statistics.ci * 100)}% CI{spec.statistics.cluster ? `, resampling ${clusters ? `${count(clusters)} clusters` : "clusters"} of prompts with the same ${spec.statistics.cluster}` : ""}, {count(spec.statistics.bootstrap)} resamples, seed {spec.statistics.seed}
@@ -920,8 +976,16 @@ function RerunButton({ runId, busy }: { runId: string; busy: boolean }) {
   );
 }
 
-/** Exports in one place: the per-prompt table, the figure, and the methods text. */
-function ExportMenu({ runId, detail }: { runId: string; detail: NonNullable<ReturnType<typeof useActiveRun>["detail"]> }) {
+/** What else can be done with a run, in one place: run it again, sweep it, read its spec, and export
+ * its tables, figure, methods text and bundles. */
+function RunMenu({ runId, detail, busy, finished = false }: {
+  runId: string;
+  detail: NonNullable<ReturnType<typeof useActiveRun>["detail"]>;
+  /** A run is in progress: this one can't start again until it ends. */
+  busy: boolean;
+  /** The run finished, so it can be swept. One that stopped early can only be run again. */
+  finished?: boolean;
+}) {
   const kind = detail.summary?.layout.kind;
   const hasMap = !!kind && kind !== "sites" && kind !== "site_sets" && kind !== "edges";
   const everyEdge = !!detail.summary?.edges || !!detail.summary?.acdc;
@@ -945,10 +1009,20 @@ function ExportMenu({ runId, detail }: { runId: string; detail: NonNullable<Retu
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <Button iconAfter="chevronDown">Export</Button>
+        <Button iconAfter="chevronDown">More</Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className={menuClasses.menu} sideOffset={6} align="end">
+        <DropdownMenu.Content className={menuClasses.menu} sideOffset={6} align="start" collisionPadding={8}>
+          <DropdownMenu.Item className={menuClasses.item} disabled={busy} onSelect={() => void useStore.getState().rerunRun(runId)}>
+            <Icon name="refresh" size={14} /> Rerun {busy && <span className={menuClasses.shortcut}>a run is in progress</span>}
+          </DropdownMenu.Item>
+          {finished && <DropdownMenu.Item className={menuClasses.item} onSelect={() => useStore.setState({ sweepDialogRun: runId })}>
+            <Icon name="layers" size={14} /> Sweep…
+          </DropdownMenu.Item>}
+          <DropdownMenu.Item className={menuClasses.item} onSelect={() => { useStore.setState({ specSource: "run" }); useStore.getState().setView("spec"); }}>
+            <Icon name="file" size={14} /> Show the spec
+          </DropdownMenu.Item>
+          <DropdownMenu.Separator className={menuClasses.separator} />
           <DropdownMenu.Item className={menuClasses.item} onSelect={() => void guard(async () => downloadBlob(await api.runReport(runId), `${runId}.html`))}>
             <Icon name="download" size={14} /> Download the report (HTML)
           </DropdownMenu.Item>

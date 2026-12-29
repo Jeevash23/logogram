@@ -41,7 +41,15 @@ interface Props {
   missing?: string;
   ariaLabel: string;
   aspect?: number; // cell height / width
+  /** The height the map should keep to, in pixels: its cells get lower, down to a readable height,
+   * so that every row is in view. */
+  fitHeight?: number | null;
+  /** How much wider than high a cell may be drawn where there is width to spare. */
+  stretch?: number;
 }
+
+/** The lowest a cell gets to fit a height: below this, a row is hard to point at. */
+const FIT_MIN = 20;
 
 const twoDecimals = (v: number) => v.toFixed(2);
 /** How long a newly arrived value takes to fade in. */
@@ -68,6 +76,8 @@ export const Heatmap = memo(function Heatmap({
   missing = "Masked",
   ariaLabel,
   aspect = 1,
+  fitHeight = null,
+  stretch = 1,
 }: Props) {
   const colors = useChromeColors();
   const reduceMotion = usePrefersReducedMotion();
@@ -109,14 +119,21 @@ export const Heatmap = memo(function Heatmap({
       Math.max(16, ...rows.map((r) => measure.measureText(labelOf(r)).width)) + 10,
     );
     const titleW = rowTitle ? 16 : 0;
-    const avail = width - rowLabelW - titleW - 8;
-    const cell = Math.max(cellMin, Math.min(cellMax, Math.floor(avail / Math.max(1, cols.length))));
-    const cellH = Math.max(cellMin, Math.round(cell * aspect));
+    // The ring around a selected edge cell reaches a quarter of a cell past the grid.
+    const avail = width - rowLabelW - titleW - 7;
+    const free = Math.floor(avail / (Math.max(1, cols.length) + 0.25));
+    const square = Math.max(cellMin, Math.min(cellMax, free));
     const maxColLabel = Math.max(0, ...cols.map((c) => measure.measureText(labelOf(c)).width));
-    const rotate = tokens || maxColLabel > cell - 2;
+    const rotate = tokens || maxColLabel > square - 2;
     const headerH = rotate ? Math.min(84, maxColLabel * 0.72 + 14) : 18;
     const left = titleW + rowLabelW;
     const top = headerH + (colTitle ? 16 : 0);
+    // As high as the cells may be, less where the rows wouldn't fit the height given (the room for a
+    // selected cell's ring included), then as wide as the free width allows.
+    const full = Math.max(cellMin, Math.round(square * aspect));
+    const fitted = fitHeight === null ? full : Math.floor((fitHeight - top - 6) / (rows.length + 0.25));
+    const cellH = Math.min(full, Math.max(FIT_MIN, fitted));
+    const cell = stretch > 1 ? Math.max(square, Math.min(free, Math.floor(cellH * stretch))) : square;
     const gap = cell >= 20 ? 2 : cell >= 14 ? 1 : 0;
     // Room around the grid for the ink ring of a selected edge cell.
     const margin = Math.ceil(cell * 0.25 + 6);
@@ -130,10 +147,10 @@ export const Heatmap = memo(function Heatmap({
       rowLabelW,
       titleW,
       width: Math.max(width, left + cols.length * cell + margin),
-      height: top + rows.length * cellH + margin,
+      height: top + rows.length * cellH + Math.ceil(cellH * 0.25 + 6),
       labelOf,
     };
-  }, [width, rows, cols, colors, tokens, cellMin, cellMax, rowTitle, colTitle, aspect]);
+  }, [width, rows, cols, colors, tokens, cellMin, cellMax, rowTitle, colTitle, aspect, fitHeight, stretch]);
 
   // Fade in values as they arrive, unless the person asked for less motion.
   useEffect(() => {

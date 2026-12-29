@@ -40,7 +40,7 @@ test("saved analysis context, keyboard attention and exports", async ({ page }) 
     "Export figure SVG",
     "Download methods",
   ]) {
-    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
     const download = page.waitForEvent("download");
     await page.getByRole("menuitem", { name, exact: true }).click();
     const file = await download;
@@ -71,13 +71,14 @@ test("narrow workbench preserves the content and opens keyboard dismissible pane
 test("a run's results read its prompts as it did, after the form was configured", async ({ page }) => {
   const firstToken = page.getByRole("button", { name: /^clean token 0: / });
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await page.getByRole("button", { name: "Show tokens", exact: true }).click();
   await expect(firstToken).toHaveAccessibleName("clean token 0: When");
   await page.getByRole("button", { name: "Experiment", exact: true }).click();
   await page.getByRole("button", { name: "Configure", exact: true }).click();
   await expect(firstToken).toHaveAccessibleName("clean token 0: <|endoftext|>");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(firstToken).toHaveAccessibleName("clean token 0: When");
-  await expect(page.getByText(/^of 5$/)).toBeVisible();
+  await expect(page.getByText("Prompt 0 · 5 prompts", { exact: true })).toBeVisible();
 });
 
 test("a replaced experiment form can be undone, keeps the notes, and survives a reload", async ({ page }) => {
@@ -205,7 +206,7 @@ test("project changes clear the other tab and reject its stale writes", async ({
   await last.click();
   await name.fill("Heads");
   await page.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Export", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "More", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Saved prompts of this run/ })).toBeVisible();
   await page.getByRole("button", { name: "Experiment", exact: true }).click();
   await expect(page.getByRole("region", { name: "Ready to run" })).toContainText("Checked:");

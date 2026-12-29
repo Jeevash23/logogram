@@ -89,7 +89,7 @@ without that bias (see [sweeps](../guides/sweeps.md)).
 
 Every run writes `results.parquet`, one row per site and prompt, with everything the statistics
 came from: the receiver, patched and reference values of the metric, the effect, the change, the
-answer probability and the preference. `run.per_prompt()` in Python, **Export → Export
+answer probability and the preference. `run.per_prompt()` in Python, **More → Export
 per-prompt CSV** in the app and `logogram export RUN` read it; anything Logogram computes can be
 recomputed from it.
 

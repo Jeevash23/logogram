@@ -105,7 +105,7 @@ export function Workbench() {
     </div>
     <div className={s.body}>
       <main className={s.center} id="main" tabIndex={-1}>
-        <div className={s.view} ref={viewPane}><ErrorBoundary key={view} name="This view"><ActiveView view={view} /></ErrorBoundary></div>
+        <div className={s.view} ref={viewPane} data-view-pane><ErrorBoundary key={view} name="This view"><ActiveView view={view} /></ErrorBoundary></div>
         {!["notes", "compare", "sweep", "spec", "features", "text", "corpus", "representations"].includes(view) && <ErrorBoundary name="The token strip" resetKey={view}><TokenStrip /></ErrorBoundary>}
       </main>
       {showInspector && <aside className={s.inspectorPane} aria-label="Inspector" data-tour="inspector"><Splitter orientation="vertical" label="Resize the inspector" value={inspectorWidth} min={280} max={480} onReset={() => setInspectorWidth(320)} onResize={(delta, phase) => {

@@ -689,7 +689,7 @@ as patching the edge would recompute it (holding the scale, as direct logit attr
 linearize another function). Tests check it against finite differences on tiny models, and that
 each estimate is the slope of patching its edge. Every edge keeps its per-prompt values and
 statistics: the summary lists the strongest 2,000, and edges.parquet in the run's folder holds
-them all (Export → every edge as CSV). Before a run, the form says the graph's size and what the
+them all (More → Export every edge (CSV)). Before a run, the form says the graph's size and what the
 run costs; a graph of more than 100,000 edges, more than 10 million per-prompt values or a batch
 that won't fit in memory is refused with what to change. **Verify top 20 by path patching**
 measures the strongest edges one at a time (each sender path-patched into its receiver alone,

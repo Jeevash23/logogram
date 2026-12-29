@@ -153,7 +153,7 @@ export function SweepView() {
         </div>
         <Empty title="No sweeps yet">
           A sweep runs one spec across several values of one choice: seeds, datasets or a model&rsquo;s revisions. Open a finished
-          run&rsquo;s results and choose <strong>Sweep…</strong>, then see here which of its strongest sites show consistent direction with overlapping intervals.
+          run&rsquo;s results and choose <strong>More, Sweep…</strong>, then see here which of its strongest sites show consistent direction with overlapping intervals.
         </Empty>
       </div>
     );

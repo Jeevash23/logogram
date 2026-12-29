@@ -76,7 +76,7 @@ behavior (in the clean → corrupt direction). The results label every value as 
 
 Every edge keeps its per-prompt values and its [statistics](statistics.md), and the simultaneous
 bands and q-values count every edge the run estimates. The summary lists the strongest 2,000;
-`edges.parquet` in the run's folder holds them all, **Export** has them all as a CSV, and
+`edges.parquet` in the run's folder holds them all, **More → Export every edge (CSV)** has them all, and
 `run.edges()` reads them in Python. The metric is read at the last token, so answers and
 distractors must be single tokens or sets of them.
 

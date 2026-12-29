@@ -23,7 +23,7 @@ runs that can be packed up and passed on. Specs are version 7.
 - **A toy to start on.** Open the induction toy from the first screen. It has two planted heads
   and needs no download. The model dialog selects its model, and leads back to the experiment
   once it has loaded.
-- **Bundles.** `logogram bundle` and the Export menu save a run as a ZIP with checksums. It holds
+- **Bundles.** `logogram bundle` and the More menu of a run save a run as a ZIP with checksums. It holds
   the numbers alone, or a project with the prompts and notes that can be rerun.
 - **A queue split for several workers.** `logogram queue split` copies the waiting experiments
   into separate projects and leaves the queue as it is.
@@ -50,8 +50,11 @@ runs that can be packed up and passed on. Specs are version 7.
   too few resamples for any adjusted value below 0.05. The IOI example now uses 10,000.
 - **Sweeps separate a consistent direction from an uncertain one.** Overlapping intervals no
   longer count as the same effect.
-- **Results leads with the evidence.** The interval and the preference flips stand beside the top
-  estimate, and a weak baseline is named above the numbers and on exported figures.
+- **Results leads with the map.** Every row of a 12-layer map is on the first screen, and wider
+  windows give it wider cells. The strongest or selected effect stands beside it with its interval
+  and preference flips. The clean and corrupt scores and their gap are in the method line, and a
+  weak baseline is named above the map and on exported figures. **More** holds Rerun, Sweep, the
+  spec and the exports. The token strip starts closed for a run at every position.
 - The prompt counter reads "Prompt 20 · 32 prompts". The number is the prompt's index in its
   dataset, counted from 0, as in specs, exports and every other view.
 - The README is shorter. What it held is now in the [handbook](docs/handbook.md).
