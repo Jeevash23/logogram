@@ -6,7 +6,7 @@ import { Button, Callout, Empty, Field, Input, Segmented, Select, Spinner } from
 import { font, prepareCanvas, useChromeColors, useElementSize } from "../lib/canvas";
 import { analysisSourceFor, predictionSettingsKey } from "../lib/analysis";
 import { probabilityAxis } from "../lib/ticks";
-import { pct, signed, visibleToken } from "../lib/format";
+import { pct, promptLabel, signed, visibleToken } from "../lib/format";
 import { trainedOnText } from "../lib/training";
 import { useActiveRun, useAnalysisContext } from "../lib/hooks";
 import { formFromSpec, useStore } from "../store/app";
@@ -22,6 +22,7 @@ export function PredictionsView() {
   const context = useAnalysisContext();
   const run = useActiveRun();
   const saved = useStore(st => analysisSourceFor(st) === "run" ? st.runDetails[st.activeRunId ?? ""]?.spec.predictions : st.form.predictions);
+  const formPredictions = useStore(st => st.form.predictions);
   const savedReport = useStore(st => analysisSourceFor(st) === "run" ? st.runDetails[st.activeRunId ?? ""]?.predictions : null);
   const [which, setWhich] = useState<"clean" | "corrupt">(saved?.which ?? "clean");
   const [positionMode, setPositionMode] = useState<"last" | "index">(saved?.position.kind ?? "last");
@@ -58,16 +59,20 @@ export function PredictionsView() {
     if (!dataset || !ready) return;
     const seq = ++request.current;
     setLoading(true); setError(null); setResponse(null);
-    // Keep the exact context with the optional diagnostic when saving the next experiment spec.
-    const st = useStore.getState();
-    const fromRun = analysisSourceFor(st) === "run" && !!run.detail;
-    const source = fromRun && run.detail ? formFromSpec(run.detail.spec) : st.form;
-    st.replaceForm({ ...source, predictions: settings }, fromRun ? {} : { notice: "Prediction diagnostic added to the experiment form" });
     try {
       const report = await api.predictions({ dataset, index, settings, ...context.options });
       if (seq === request.current) setResponse({ key: requestKey, report });
     } catch (e) { if (seq === request.current) setError((e as Error).message); }
     finally { if (seq === request.current) setLoading(false); }
+  };
+  // Only when asked: measuring leaves the experiment being set up as it is. With a run open, what is
+  // read here has that run's settings, so the diagnostic goes with them: into a copy of the run.
+  const fromRun = useStore(st => analysisSourceFor(st) === "run") && !!run.detail;
+  const added = !!formPredictions && predictionSettingsKey(formPredictions) === settingsKey;
+  const addToExperiment = () => {
+    const st = useStore.getState();
+    const source = fromRun && run.detail ? formFromSpec(run.detail.spec) : st.form;
+    st.replaceForm({ ...source, predictions: settings }, fromRun ? {} : { notice: "Prediction diagnostic added to the experiment form" });
   };
   const selectLayer = (layer: number) => useStore.getState().select({ layer, part: "resid", kind: "resid_post", positionKey: String(data?.position ?? -1) });
 
@@ -90,7 +95,10 @@ export function PredictionsView() {
       {token !== null && <Button onClick={() => { setPositionMode("index"); setPositionText(String(token)); }}>Use selected token {token}</Button>}
       <Button variant="primary" disabled={!ready || loading} onClick={() => void measure()}>{loading ? "Measuring…" : "Measure predictions"}</Button>
     </div>
-    <p className={s.small}>Prompt {index} · method, prompt index, position, variant, and top-token count are included in the experiment form when measured. Save the spec in Experiment to reproduce this diagnostic with a run.</p>
+    <div className={p.keep}>
+      <p className={s.small}>{promptLabel(index, context.n)} · Measuring changes nothing in the experiment you are setting up. To save these predictions with a run, {fromRun ? "set up a copy of the open run with this diagnostic in it" : "add the diagnostic to the experiment"}.</p>
+      <Button size="small" disabled={!valid || added} onClick={addToExperiment}>{added ? "In the experiment" : fromRun ? "Add this diagnostic to a copy of the run" : "Add this diagnostic to the experiment"}</Button>
+    </div>
     {savedReport && data !== savedReport && <Button onClick={() => {
       const settings = savedReport.settings; setMethod(settings.method); setLens(settings.lens ?? null); setWhich(settings.which); setPositionMode(settings.position.kind); if (settings.position.kind === "index") setPositionText(String(settings.position.index)); setTopK(settings.top_k); useStore.getState().setPromptIndex(settings.prompt_index);
     }}>Open saved diagnostic · prompt {savedReport.index}</Button>}

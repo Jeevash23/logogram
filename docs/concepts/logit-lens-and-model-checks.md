@@ -64,8 +64,9 @@ layer's residual stream before reading it, and reads early layers more faithfull
 predictions** reads through one when its method is **Tuned lens**. At an earlier position, the
 answer and distractor are still the dataset's, not the token expected there.
 
-Measuring adds an optional diagnostic to the experiment form, which a run saves beside its
-results as `predictions.json` without changing the intervention (with a tuned lens, `method` is
+Measuring leaves the experiment form as it is. **Add this diagnostic to the experiment** puts it
+in the form (with a run open, in a copy of that run), and the run then saves it beside its results
+as `predictions.json` without changing the intervention (with a tuned lens, `method` is
 `tuned_lens` and `lens` names it):
 
 ```json
