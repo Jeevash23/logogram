@@ -66,7 +66,7 @@ keeps everything at right angles to it:
 ```json
 "experiment": {"kind": "subspace_patching", "direction": "clean_to_corrupt",
                "subspace": {"name": "gender-L10", "sha256": null}},
-"scope": {"kind": "sites", "sites": [{"kind": "resid_post", "layer": 10,
+"scope": {"kind": "sites", "report_on": null, "sites": [{"kind": "resid_post", "layer": 10,
           "position": {"kind": "label", "label": "end"}}]}
 ```
 
@@ -100,7 +100,7 @@ site and a random subspace of the same size:
 "experiment": {"kind": "das", "direction": "clean_to_corrupt", "dimensions": 1,
                "train_fraction": 0.5, "seed": 0, "steps": 100,
                "learning_rate": 0.01, "control": true},
-"scope": {"kind": "sites", "sites": [
+"scope": {"kind": "sites", "report_on": null, "sites": [
   {"kind": "resid_post", "layer": 10, "position": {"kind": "label", "label": "end"}},
   {"kind": "resid_post", "layer": 11, "position": {"kind": "label", "label": "end"}}]}
 ```

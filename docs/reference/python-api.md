@@ -22,7 +22,7 @@ run                  # in a notebook: the method, the strongest sites and a heat
 run.rename("Name movers").star()   # as the history shows it; the spec never changes
 lg.delete_run(project, old_run)    # its folder and everything in it, for good
 seeds = lg.sweep(run, field="statistics.seed", values=[0, 1, 2, 3])  # one run per value
-seeds.table()        # the strongest sites at every value: do they keep their sign and size?
+seeds.table()        # the strongest sites at every value: how do their intervals compare?
 lg.list_saes(model, "layer 8")    # published SAEs for the model, and what Logogram reads of them
 sae = lg.load_sae(release="gpt2-small-res-jb", sae_id="blocks.8.hook_resid_pre", model=model)
 lg.train_sae(project, "sae.json", model=model)   # an SAE of your own, on a corpus of the project
@@ -807,12 +807,36 @@ and the next-token loss recovered. Load it with `load_sae(NAME, project=project,
 ### lg.verify_run
 
 ```python
-lg.verify_run(estimated: Run, top: int = 10, *, model: Any = None) -> Run
+lg.verify_run(
+    estimated: Run,
+    top: int = 10,
+    *,
+    model: Any = None,
+    dataset: str | None = None,
+    require_new_templates: bool = False,
+    prior_exposure: bool | None = None,
+    circuit: bool = False,
+    indices: list[int] | None = None,
+    draws: int = 4,
+    seed: int = 0,
+    patch: str = 'chosen',
+) -> Run
 ```
 
 Patch, for real, the `top` sites an attribution patching run estimated to matter most;
 for an edge attribution run, path patch its `top` strongest edges one at a time, at most 50
 (compare the two with [`edge_verification()`](#lgedge_verification)).
+
+With `circuit=True`, patch the selected heads together and singly against
+layer-matched random sets, or measure frozen edges against size-matched random
+edge sets. Set `indices` to original site indices to override magnitude ranking.
+`patch="rest"` replaces every other edge in the graph. Without a new dataset
+this is an exploratory measurement on the discovery sample.
+
+With a project dataset, freeze the strongest heads of a patching or attribution head sweep
+and patch them on all pairs of that file. Exact prompt reuse is refused. Set
+`require_new_templates` to require disjoint `meta.template` strings, and
+`prior_exposure` to record whether you already saw the confirmation results.
 
 ### lg.with_model
 
@@ -1058,7 +1082,9 @@ run.curve() -> dict[str, Any] | None
 ```
 
 An edge attribution run's faithfulness curve: for each k, the faithfulness of the k
-strongest edges and of k edges chosen at random, with intervals; None without one.
+strongest or frozen edges and of k random edges, with intervals. The field
+`frozen_indices` identifies a preselected set in the `strongest` series.
+Returns None if the experiment had no curve.
 
 #### Run.probes
 
@@ -1105,8 +1131,8 @@ sweep.summary(choose: str = 'first', top: int = 10) -> dict[str, Any]
 
 The sweep as the app's sweep view shows it: for the `top` strongest sites (0: all),
 chosen on the `"first"` value or on `"all"` values, each site's effect and interval
-at every value, the spread of its means across values, and whether it keeps its sign and
-size (`verdict`: holds, size, sign or unknown).
+at every value, the spread of its means across values, and its interval comparison
+(`verdict`: holds, size, sign, uncertain or unknown). Overlap does not establish equivalence.
 
 #### Sweep.table
 

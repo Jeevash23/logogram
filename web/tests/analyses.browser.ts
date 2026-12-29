@@ -81,7 +81,7 @@ test("choosing a metric and running names the run's values by it", async ({ page
   await metric.getByRole("radio", { name: /^Log-probability difference/ }).click();
   await page.getByRole("button", { name: "Preview spec", exact: true }).click();
   const spec = JSON.parse(await page.getByLabel("Spec JSON").innerText());
-  expect(spec).toMatchObject({ logogram_spec: 5, metric: { kind: "logprob_diff", normalization: "dataset_gap" }, statistics: { cluster: null } });
+  expect(spec).toMatchObject({ logogram_spec: 7, metric: { kind: "logprob_diff", normalization: "dataset_gap" }, statistics: { cluster: null } });
   // The baseline is measured with the form's metric.
   await page.getByRole("button", { name: "Baseline", exact: true }).click();
   const request = page.waitForRequest((r) => r.url().endsWith("/api/baseline"));
@@ -166,7 +166,7 @@ test("sets are read against random sets and their sites alone, and a gate stops 
   await expect(page.getByRole("radiogroup", { name: "Where each site of a random set is drawn from" }).getByRole("radio", { name: "Within its layer" })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("button", { name: "Preview spec", exact: true }).click();
   const spec = JSON.parse(await page.getByLabel("Spec JSON").innerText());
-  expect(spec).toMatchObject({ logogram_spec: 5, gate: null, scope: { singles: true, controls: { n: 3, seed: 0, match: "layer" } } });
+  expect(spec).toMatchObject({ logogram_spec: 7, gate: null, scope: { singles: true, controls: { n: 3, seed: 0, match: "layer" } } });
   await page.getByRole("button", { name: "Configure", exact: true }).click();
   // Five sets, the two sites alone, and three random sets for each of the four sets with sites.
   await expect(page.getByText("each site alone and the random sets included")).toBeVisible();
@@ -184,8 +184,8 @@ test("sets are read against random sets and their sites alone, and a gate stops 
   await page.getByRole("button", { name: "Configure", exact: true }).click();
   await page.getByRole("checkbox", { name: "Stop the run unless the model shows the behavior" }).check();
   await page.getByLabel("Clean prompts answered, at least (%)").fill("");
-  await page.getByLabel("Mean clean–corrupt gap, at least").fill("1000");
-  await expect(page.getByText("The run stops before any intervention unless it finds a mean clean–corrupt gap of at least 1000.")).toBeVisible();
+  await page.getByLabel("Minimum mean gap").fill("1000");
+  await expect(page.getByText("The run stops before any intervention unless it finds an absolute mean clean–corrupt gap of at least 1000.")).toBeVisible();
   await page.getByRole("button", { name: "Run", exact: true }).click();
   // (The traceback, folded away below the message, says it too.)
   await expect(page.getByText(/The gate stopped this run before anything was intervened on/).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });

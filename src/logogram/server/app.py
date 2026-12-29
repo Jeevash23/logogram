@@ -526,6 +526,16 @@ class RobustnessRequest(BaseModel):
 
 
 class VerifyRequest(BaseModel):
+    circuit: bool = False
+    indices: list[Annotated[int, Field(strict=True, ge=0)]] | None = Field(
+        default=None, max_length=200
+    )
+    draws: int = Field(default=4, ge=1, le=16)
+    seed: int = Field(default=0, ge=0, lt=2**32)
+    patch: Literal["chosen", "rest"] = "chosen"
+    require_new_templates: bool = False
+    prior_exposure: bool | None = None
+    dataset: str | None = None
     top: int = Field(default=10, ge=1, le=200)
 
 
@@ -2448,20 +2458,33 @@ def create_app(
         """Patch, for real, the sites an attribution patching run estimated to matter most (an
         edge attribution run's edges, by path patching one at a time)."""
         from logogram.robustness import require_finished
-        from logogram.verify import verification_change, verification_spec
+        from logogram.verify import plan_verification
 
         project = state.require_project()
         run = _read_run(project, run_id)
         require_finished(project, run_id, "Verifying by patching")
         if not run["summary"]:
             raise ValueError("Only a finished run can be verified.")
-        spec = verification_spec(Spec.model_validate(run["spec"]), run["summary"], body.top)
+        spec, change = plan_verification(
+            project,
+            Spec.model_validate(run["spec"]),
+            run["summary"],
+            body.top,
+            body.dataset,
+            require_new_templates=body.require_new_templates,
+            prior_exposure=body.prior_exposure,
+            circuit=body.circuit,
+            indices=body.indices,
+            draws=body.draws,
+            seed=body.seed,
+            patch=body.patch,
+        )
         job = state.run_spec_job(
             spec,
             derived_from={
                 "run": run_id,
                 "kind": "verification",
-                "change": verification_change(spec),
+                "change": change,
             },
         )
         return {"run_id": job.run_id, "job": job.to_dict()}

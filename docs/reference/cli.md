@@ -62,7 +62,7 @@ Commands that read runs use the project in the current folder or above it, or `-
 | [`logogram serve`](#logogram-serve) | Run the server (use --dev with `npm run dev` when working on the web app). |
 | [`logogram show`](#logogram-show) | Print a finished run's method, baseline and strongest sites, or why a run failed, with the traceback it kept. |
 | [`logogram star`](#logogram-star) | Star a run: ★ in `logogram list`, and found first in the app's history. |
-| [`logogram sweep`](#logogram-sweep) | Run one spec across several values of one choice (seeds, datasets or revisions), one run after another, and show which of its strongest sites keep their sign and size across them. |
+| [`logogram sweep`](#logogram-sweep) | Run one spec across several values of one choice (seeds, datasets or revisions), one run after another, and compare the signs and intervals of its strongest sites. |
 | [`logogram tasks`](#logogram-tasks) | List the tasks Logogram generates prompts for, with their options and metric. |
 | [`logogram toy`](#logogram-toy) | Write a model whose circuit is known, with its datasets and experiments that say what each method should find, add it to the local models, and check that it does what it was built to. |
 | [`logogram validate`](#logogram-validate) | Check a spec without running it, and say what it describes and what it left out. |
@@ -927,7 +927,7 @@ logogram star [OPTIONS] RUN
 
 ## logogram sweep
 
-Run one spec across several values of one choice (seeds, datasets or revisions), one run after another, and show which of its strongest sites keep their sign and size across them.
+Run one spec across several values of one choice (seeds, datasets or revisions), one run after another, and compare the signs and intervals of its strongest sites.
 
 ```text
 logogram sweep [OPTIONS] SPEC_OR_RUN
@@ -992,9 +992,17 @@ logogram verify [OPTIONS] RUN
 
 | Argument | Takes | Description |
 |---|---|---|
-| `RUN` | text | An attribution or edge attribution run. |
+| `RUN` | text | An attribution or head patching run, or an ACDC run with --circuit. |
 
 | Option | Takes | Default | Description |
 |---|---|---|---|
+| `--dataset` | text | — | Test frozen heads or edges on a disjoint project dataset. |
+| `--circuit` | nothing | off | Test a frozen head or edge set jointly. |
+| `--index` | integer; repeat it for more | — | Site index to freeze. Repeat for each selection. |
+| `--draws` | integer | `4` | Random control draws (1 to 16). |
+| `--seed` | integer | `0` | Random control seed. |
+| `--patch` | text | `chosen` | For circuits, patch chosen edges or the rest. |
+| `--require-new-templates` | nothing | off | Require disjoint meta.template IDs in both files. |
+| `--seen-results` / `--unseen-results` | nothing | — | Record whether you saw results on these prompts before. |
 | `--top` | integer | `10` | How many of the strongest estimates to patch (of an edge attribution run's, at most 50). |
 | `--project` | path | — | Project folder (default: the one containing the current folder). |

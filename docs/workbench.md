@@ -108,7 +108,7 @@ legend, and nothing else does.
   prompt by prompt where they measured the same prompts (see
   [compare two runs](guides/compare-runs.md)).
 * **Sweeps** shows a sweep: one spec run across several seeds, datasets or checkpoints, and which
-  sites keep their sign and size across them (see [sweeps](guides/sweeps.md)).
+  sites show consistent direction with overlapping intervals (see [sweeps](guides/sweeps.md)).
 * **Research notes** keeps saved selections and notes, to reopen, edit or delete. **Save
   selection** (in Model) writes named sites, their exact positions, the model's settings, the run
   they came from and your observations to the project's `research.json`. A note changed meanwhile

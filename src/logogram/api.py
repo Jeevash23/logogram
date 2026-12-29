@@ -17,7 +17,7 @@ the app would make, and it lands in the project like any other::
     run.rename("Name movers").star()   # as the history shows it; the spec never changes
     lg.delete_run(project, old_run)    # its folder and everything in it, for good
     seeds = lg.sweep(run, field="statistics.seed", values=[0, 1, 2, 3])  # one run per value
-    seeds.table()        # the strongest sites at every value: do they keep their sign and size?
+    seeds.table()        # the strongest sites at every value: how do their intervals compare?
     lg.list_saes(model, "layer 8")    # published SAEs for the model, and what Logogram reads of them
     sae = lg.load_sae(release="gpt2-small-res-jb", sae_id="blocks.8.hook_resid_pre", model=model)
     lg.train_sae(project, "sae.json", model=model)   # an SAE of your own, on a corpus of the project
@@ -745,13 +745,37 @@ def compare_runs(a: Run, b: Run) -> dict[str, Any]:
     return compare.compare_runs(a.project, a.id, b.id)
 
 
-def verify_run(estimated: Run, top: int = 10, *, model: Any = None) -> Run:
+def verify_run(
+    estimated: Run,
+    top: int = 10,
+    *,
+    model: Any = None,
+    dataset: str | None = None,
+    require_new_templates: bool = False,
+    prior_exposure: bool | None = None,
+    circuit: bool = False,
+    indices: list[int] | None = None,
+    draws: int = 4,
+    seed: int = 0,
+    patch: str = "chosen",
+) -> Run:
     """Patch, for real, the ``top`` sites an attribution patching run estimated to matter most;
     for an edge attribution run, path patch its ``top`` strongest edges one at a time, at most 50
-    (compare the two with :func:`edge_verification`)."""
+    (compare the two with :func:`edge_verification`).
+
+    With ``circuit=True``, patch the selected heads together and singly against
+    layer-matched random sets, or measure frozen edges against size-matched random
+    edge sets. Set ``indices`` to original site indices to override magnitude ranking.
+    ``patch="rest"`` replaces every other edge in the graph. Without a new dataset
+    this is an exploratory measurement on the discovery sample.
+
+    With a project dataset, freeze the strongest heads of a patching or attribution head sweep
+    and patch them on all pairs of that file. Exact prompt reuse is refused. Set
+    ``require_new_templates`` to require disjoint ``meta.template`` strings, and
+    ``prior_exposure`` to record whether you already saw the confirmation results."""
     from logogram.robustness import require_finished
     from logogram.runner import run_spec
-    from logogram.verify import verification_change, verification_spec
+    from logogram.verify import plan_verification
 
     try:
         require_finished(estimated.project, estimated.id, "Verifying by patching")
@@ -760,7 +784,20 @@ def verify_run(estimated: Run, top: int = 10, *, model: Any = None) -> Run:
     if estimated.summary is None:
         raise LogogramError("Only a finished run can be verified.")
     try:
-        variant = verification_spec(estimated.spec, estimated.summary, top)
+        variant, change = plan_verification(
+            estimated.project,
+            estimated.spec,
+            estimated.summary,
+            top,
+            dataset,
+            require_new_templates=require_new_templates,
+            prior_exposure=prior_exposure,
+            circuit=circuit,
+            indices=indices,
+            draws=draws,
+            seed=seed,
+            patch=patch,
+        )
     except ValueError as exc:
         raise LogogramError(str(exc)) from exc
     if model is not None:
@@ -777,7 +814,7 @@ def verify_run(estimated: Run, top: int = 10, *, model: Any = None) -> Run:
         derived_from={
             "run": estimated.id,
             "kind": "verification",
-            "change": verification_change(variant),
+            "change": change,
         },
     )
     if outcome.status != "finished":
@@ -1748,7 +1785,9 @@ class Run:
 
     def curve(self) -> dict[str, Any] | None:
         """An edge attribution run's faithfulness curve: for each k, the faithfulness of the k
-        strongest edges and of k edges chosen at random, with intervals; None without one."""
+        strongest or frozen edges and of k random edges, with intervals. The field
+        ``frozen_indices`` identifies a preselected set in the ``strongest`` series.
+        Returns None if the experiment had no curve."""
         return (self._summary().get("edges") or {}).get("curve")
 
     def probes(self) -> Any:
@@ -1878,8 +1917,8 @@ class Sweep(list[Run]):
     def summary(self, choose: str = "first", top: int = 10) -> dict[str, Any]:
         """The sweep as the app's sweep view shows it: for the ``top`` strongest sites (0: all),
         chosen on the ``"first"`` value or on ``"all"`` values, each site's effect and interval
-        at every value, the spread of its means across values, and whether it keeps its sign and
-        size (``verdict``: holds, size, sign or unknown)."""
+        at every value, the spread of its means across values, and its interval comparison
+        (``verdict``: holds, size, sign, uncertain or unknown). Overlap does not establish equivalence."""
         from logogram.sweeps import SweepError, sweep_table
 
         try:

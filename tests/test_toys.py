@@ -745,3 +745,74 @@ def test_the_tokens_are_the_words(toy_backend):
     assert tokenized.tokens == ["<|endoftext|>", " apple", " river", " apple"]
     logits = backend.logits(torch.tensor([tokenized.ids]), None, 1)[0, -1]
     assert backend.token_str(int(logits.argmax())) == " river"  # it continues the repeat
+
+
+def test_induction_heads_against_raw_transformers(tmp_path, toy_backend):
+    """Cross-check every head using the raw checkpoint and pre-projection hooks."""
+    from transformers import AutoTokenizer, GPT2LMHeadModel
+
+    project = _project(tmp_path, "induction")
+    spec = toys.spec_of("induction", toys.experiments("induction")[0])
+    summary = _run(toy_backend("induction"), project, spec)
+    folder = toys.write_model("induction", tmp_path / "raw")
+    tokenizer = AutoTokenizer.from_pretrained(folder, local_files_only=True)
+    model = GPT2LMHeadModel.from_pretrained(
+        folder, use_safetensors=True, local_files_only=True, attn_implementation="eager"
+    ).eval()
+    pairs = toys.datasets("induction")["induction.jsonl"]
+
+    def ids(text):
+        return tokenizer.encode(text, add_special_tokens=False)
+
+    clean, corrupt = (
+        torch.tensor([[tokenizer.bos_token_id, *ids(getattr(p, field))] for p in pairs])
+        for field in ("clean", "corrupt")
+    )
+    a, b = ([ids(getattr(p, field))[0] for p in pairs] for field in ("answer", "distractor"))
+
+    @torch.inference_mode()
+    def gap(x):
+        y = model(x, use_cache=False).logits[:, -1]
+        return y[range(len(x)), a] - y[range(len(x)), b]
+
+    saved = {}
+
+    def capture(layer):
+        def hook(module, args):
+            saved[layer] = args[0].clone()
+
+        return hook
+
+    handles = [
+        block.attn.c_proj.register_forward_pre_hook(capture(i))
+        for i, block in enumerate(model.transformer.h)
+    ]
+    try:
+        target = gap(clean)
+    finally:
+        for handle in handles:
+            handle.remove()
+    base = gap(corrupt)
+
+    def intervene(layer, head):
+        part = slice(head * 64, (head + 1) * 64)
+
+        def hook(module, args):
+            mixed = args[0].clone()
+            mixed[..., part] = saved[layer][..., part]
+            return (mixed,)
+
+        return hook
+
+    assert len(summary["sites"]) == 8 and len(pairs) == summary["n_prompts"]
+    for site in summary["sites"]:
+        layer, head = site["layer"], site["head"]
+        projection = model.transformer.h[layer].attn.c_proj
+        handle = projection.register_forward_pre_hook(intervene(layer, head))
+        try:
+            patched = gap(corrupt)
+        finally:
+            handle.remove()
+        mean = (patched - base).mean() / (target - base).mean()
+        assert float(mean) == pytest.approx(site["effect"]["mean"], abs=TOL)
+        assert int(((patched * base) < 0).sum()) == site["sign_flips"]

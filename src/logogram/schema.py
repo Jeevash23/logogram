@@ -363,6 +363,7 @@ class EdgeCurve(_Model):
     most), and ``source_difference`` is the largest difference, over prompts, between its metric
     and the source prompt's when the scope is the whole graph (it measures the source run then)."""
 
+    frozen_indices: list[int] | None = None
     patch: Literal["chosen", "rest"]
     counts: list[int]
     dropped: list[int] = []

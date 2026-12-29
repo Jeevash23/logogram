@@ -243,6 +243,7 @@ whose every edge was measured is worth a pass per edge, on chosen layers of a la
   "method": "integrated_gradients",
   "steps": 8,
   "curve": {
+    "frozen": null,
     "counts": [10, 100, 1000, 3000, 10000],
     "patch": "rest",
     "control": {"seed": 0, "draws": 2}

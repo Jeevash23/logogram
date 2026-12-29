@@ -1215,7 +1215,38 @@ def _run_and_report(project: Any, spec: Any, derived: dict[str, Any], top: int) 
 
 @app.command()
 def verify(
-    run: Annotated[str, typer.Argument(help="An attribution or edge attribution run.")],
+    run: Annotated[
+        str,
+        typer.Argument(help="An attribution or head patching run, or an ACDC run with --circuit."),
+    ],
+    dataset: Annotated[
+        str | None, typer.Option(help="Test frozen heads or edges on a disjoint project dataset.")
+    ] = None,
+    circuit: Annotated[
+        bool, typer.Option("--circuit", help="Test a frozen head or edge set jointly.")
+    ] = False,
+    indices: Annotated[
+        list[int] | None,
+        typer.Option("--index", help="Site index to freeze. Repeat for each selection."),
+    ] = None,
+    draws: Annotated[int, typer.Option(help="Random control draws (1 to 16).")] = 4,
+    seed: Annotated[int, typer.Option(help="Random control seed.")] = 0,
+    patch: Annotated[
+        str, typer.Option(help="For circuits, patch chosen edges or the rest.")
+    ] = "chosen",
+    require_new_templates: Annotated[
+        bool,
+        typer.Option(
+            "--require-new-templates", help="Require disjoint meta.template IDs in both files."
+        ),
+    ] = False,
+    prior_exposure: Annotated[
+        bool | None,
+        typer.Option(
+            "--seen-results/--unseen-results",
+            help="Record whether you saw results on these prompts before.",
+        ),
+    ] = None,
     top: Annotated[
         int,
         typer.Option(
@@ -1232,7 +1263,7 @@ def verify(
     from logogram.edges import VERIFY_MAX
     from logogram.robustness import require_finished
     from logogram.spec import Spec
-    from logogram.verify import verification_change, verification_spec
+    from logogram.verify import plan_verification
 
     project = _open_project(project_dir, Path(run) if Path(run).exists() else None)
     run_id = _run_id(project, run)
@@ -1245,18 +1276,35 @@ def verify(
     if summary is None:
         raise _fail("only a finished run can be verified.")
     try:
-        spec = verification_spec(Spec.from_path(folder / "spec.json"), summary, top)
+        spec, change = plan_verification(
+            project,
+            Spec.from_path(project.readable(folder / "spec.json")),
+            summary,
+            top,
+            dataset,
+            require_new_templates=require_new_templates,
+            prior_exposure=prior_exposure,
+            circuit=circuit,
+            indices=indices or None,
+            draws=draws,
+            seed=seed,
+            patch=patch,
+        )
     except ValueError as exc:
         raise _fail(str(exc)) from exc
-    if summary.get("edges") and top > VERIFY_MAX:
+    if not circuit and summary.get("edges") and top > VERIFY_MAX:
         typer.echo(
             f"Edges are path patched one at a time, so at most the strongest {VERIFY_MAX} are "
             "verified.",
             err=True,
         )
-    derived = {"run": run_id, "kind": "verification", "change": verification_change(spec)}
+    if dataset or circuit:
+        typer.echo(change)
+    derived = {"run": run_id, "kind": "verification", "change": change}
     outcome = _run_and_report(project, spec, derived, top)
     typer.echo("")
+    if circuit:
+        return
     if summary.get("edges") and outcome.summary:
         from logogram.edges import verification_table
 
@@ -1269,7 +1317,7 @@ def _print_edges(edges: dict[str, Any], ci: int) -> None:
     """An edge attribution run's graph, what it cost, and its faithfulness curve."""
     typer.echo(
         f"\n{edges['n_edges']:,} edges ({edges['n_senders']} senders, {edges['n_receivers']} "
-        f"receivers); the summary lists the {edges['reported']:,} strongest, edges.parquet "
+        f"receivers); the summary lists {edges['reported']:,} edges, edges.parquet "
         "every edge."
     )
     typer.echo(f"Cost: {edges['cost']['text']}.")
@@ -1282,7 +1330,8 @@ def _print_edges(edges: dict[str, Any], ci: int) -> None:
         else "every edge but the chosen ones patched"
     )
     typer.echo(f"\nFaithfulness, {patched} (0: no edge chosen, 1: every edge):")
-    typer.echo(f"{'edges':>8}  {'strongest':>10}  {f'{ci}% CI':<19} {'random':>8}")
+    label = "frozen" if curve.get("frozen_indices") else "strongest"
+    typer.echo(f"{'edges':>8}  {label:>10}  {f'{ci}% CI':<19} {'random':>8}")
     for p, q in zip(curve["strongest"], curve["random"], strict=True):
         f, r = p["faithfulness"], q["faithfulness"]
         interval = f"[{_fmt(f['lo'])}, {_fmt(f['hi'])}]"
@@ -1428,7 +1477,7 @@ def sweep(
     ] = False,
 ) -> None:
     """Run one spec across several values of one choice (seeds, datasets or revisions), one run
-    after another, and show which of its strongest sites keep their sign and size across them."""
+    after another, and compare the signs and intervals of its strongest sites."""
     from logogram.spec import Spec
     from logogram.sweeps import SweepError, plan_sweep, run_sweep, value_name
 
@@ -1572,7 +1621,8 @@ def _show_sweep(project: Any, sweep_id: str, choose: str, top: int, csv_path: Pa
 
 
 _VERDICTS = {
-    "holds": "keeps sign and size",
+    "holds": "consistent direction",
+    "uncertain": "direction uncertain",
     "size": "changes size",
     "sign": "flips sign",
     "unknown": "too few values",

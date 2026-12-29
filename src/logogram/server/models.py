@@ -1285,12 +1285,13 @@ class SweepSite(_Out):
     missing: list[int]
     # Where its intervals exclude zero: at every value that measured it, at some, or at none.
     excludes_zero: Literal["every", "some", "none"]
-    verdict: Literal["holds", "size", "sign", "unknown"]
+    verdict: Literal["holds", "size", "sign", "uncertain", "unknown"]
     text: str
 
 
 class SweepCounts(_Out):
     holds: int
+    uncertain: int
     size: int
     sign: int
     unknown: int

@@ -17,6 +17,7 @@ controls a result is read against: a gate the baseline must pass before anything
 random sets of the same size beside each set of sites, each site of a set alone beside the set,
 donors drawn within or across a group of prompts, and a bootstrap crossed over two fields; a
 version 4 spec reads as version 5 with each of them off, which is what version 4 did.
+Version 6 records the gap direction and the exact dataset rows for a frozen patch.
 
 Specs refer to abstract sites (``resid_pre``, ``attn_out``, ``head``, ...). Backend-specific hook
 names never appear in a spec.
@@ -37,7 +38,7 @@ from logogram.fileio import JSON_LIMIT, read_limited
 
 NAME_MAX = 200
 
-SPEC_VERSION = 5
+SPEC_VERSION = 7
 
 # Seeds are drawn into 32-bit generators on some paths: keep every seed in that range.
 SEED_MAX = 2**32
@@ -277,6 +278,15 @@ class SitesScope(_Strict):
     kind: Literal["sites"] = "sites"
     sites: list[Site] = Field(min_length=1)
     """The sites, each intervened on alone: one result per site."""
+
+    report_on: list[Annotated[int, Field(ge=0, strict=True)]] | None = Field(min_length=2)
+    """Original zero-based dataset rows measured by a frozen patch, in order, or null for all."""
+
+    @model_validator(mode="after")
+    def _ordered_rows(self) -> SitesScope:
+        if self.report_on is not None and self.report_on != sorted(set(self.report_on)):
+            raise ValueError("report_on must contain distinct increasing prompt indices")
+        return self
 
 
 class FeaturesScope(_Strict):
@@ -843,8 +853,17 @@ class RandomEdges(_Strict):
     prompt, and keeps each draw's own faithfulness."""
 
 
+class FrozenEdge(_Strict):
+    """A connection chosen before evaluation. Check both its index and endpoints."""
+
+    index: int = Field(ge=0, strict=True)
+    """Zero-based edge index in the discovery graph."""
+    edge: Edge
+    """Discovery endpoints, checked against the loaded graph before patching."""
+
+
 class FaithfulnessCurve(_Strict):
-    """The k strongest edges as a circuit, for each k of ``counts``.
+    """The first k frozen edges or the k strongest edges as a circuit, for each k of ``counts``.
 
     ``patch`` says which edges carry the source prompt's values in the receiver run: with
     ``"chosen"``, the chosen edges do and every other edge keeps the receiver's own; with
@@ -857,11 +876,20 @@ class FaithfulnessCurve(_Strict):
     """The numbers of edges chosen, increasing: the curve's points."""
     patch: Literal["chosen", "rest"]
     """Which edges carry the source prompt's values: the chosen ones, or every other one."""
+    frozen: list[FrozenEdge] | None = Field(min_length=1, max_length=200)
+    """Ordered connections fixed before evaluation, or null to rank on this run."""
     control: RandomEdges
     """The same counts of edges chosen at random, the curve to compare with."""
 
     @model_validator(mode="after")
     def _increasing(self) -> FaithfulnessCurve:
+        if self.frozen is not None:
+            if len(self.frozen) != self.counts[-1]:
+                raise ValueError("The final count must equal the number of frozen edges")
+            if len({e.index for e in self.frozen}) != len(self.frozen) or len(
+                {e.edge.model_dump_json() for e in self.frozen}
+            ) != len(self.frozen):
+                raise ValueError("Frozen edges must be distinct")
         if any(b <= a for a, b in zip(self.counts, self.counts[1:], strict=False)):
             raise ValueError("the curve's edge counts must increase")
         return self
@@ -1657,9 +1685,10 @@ class Gate(_Strict):
     min_correct: float | None = Field(gt=0, le=1)
     """The least share of the clean prompts on which the model must prefer the answer to the
     distractor (log P(answer) > log P(distractor)), such as 0.9; null for no such bar."""
+    gap_direction: Literal["absolute", "clean_higher", "corrupt_higher"]
+    """Use the absolute mean gap, clean minus corrupt, or corrupt minus clean."""
     min_gap: float | None = Field(gt=0)
-    """The least gap between the clean and the corrupt prompts in the metric, as the size of its
-    mean over prompts; null for no such bar."""
+    """The minimum mean gap in the selected direction, or null for no gap check."""
 
     @model_validator(mode="after")
     def _asks_something(self) -> Gate:
@@ -1716,8 +1745,8 @@ class PredictionSettings(_Strict):
 class Spec(_Strict):
     """An experiment: what runs, on which model and prompts, and how its numbers are measured."""
 
-    logogram_spec: Literal[5]
-    """The spec's version. Version 1, 2, 3 and 4 specs are read too, as version 5."""
+    logogram_spec: Literal[7]
+    """The spec's version. Versions 1 through 6 are upgraded to version 7."""
     name: str = Field(min_length=1, max_length=NAME_MAX)
     """What the experiment is called, in the history and the results."""
     notes: str = ""
@@ -1763,6 +1792,10 @@ class Spec(_Strict):
             data = upgrade_v3(data)
         if isinstance(data, dict) and data.get("logogram_spec") == 4:
             data = upgrade_v4(data)
+        if isinstance(data, dict) and data.get("logogram_spec") == 5:
+            data = upgrade_v5(data)
+        if isinstance(data, dict) and data.get("logogram_spec") == 6:
+            data = upgrade_v6(data)
         spec = handler(data)
         if filled:
             spec._upgraded = filled
@@ -1797,6 +1830,13 @@ class Spec(_Strict):
 
     @model_validator(mode="after")
     def _features_have_an_sae(self) -> Spec:
+        if isinstance(self.scope, SitesScope) and self.scope.report_on is not None:
+            if not isinstance(self.experiment, ActivationPatching):
+                raise ValueError("report_on requires activation patching of frozen sites")
+            if not self.dataset.sha256:
+                raise ValueError("report_on requires the original dataset hash")
+            if self.dataset.limit is not None and self.scope.report_on[-1] >= self.dataset.limit:
+                raise ValueError("report_on exceeds the prompt limit")
         uses = (
             isinstance(self.scope, FeaturesScope)
             or (
@@ -1867,6 +1907,15 @@ class Spec(_Strict):
     @model_validator(mode="after")
     def _edges_fit(self) -> Spec:
         exp, scope = self.experiment, self.scope
+        if (
+            isinstance(exp, EdgeAttribution)
+            and exp.curve
+            and exp.curve.frozen
+            and (
+                not self.dataset.sha256 or (self.model.source == "hub" and not self.model.revision)
+            )
+        ):
+            raise ValueError("Frozen edges need a pinned model and dataset.")
         if isinstance(exp, EdgeAttribution) and not isinstance(scope, GraphScope):
             raise ValueError(
                 "edge attribution estimates the edges of the model's graph: use the graph scope "
@@ -2063,6 +2112,28 @@ def upgrade_v4(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def upgrade_v5(data: dict[str, Any]) -> dict[str, Any]:
+    """Preserve the magnitude gate and full prompt sample of old site-list specs."""
+    data = copy.deepcopy(data)
+    data["logogram_spec"] = 6
+    if isinstance(data.get("gate"), dict):
+        data["gate"].setdefault("gap_direction", "absolute")
+    scope = data.get("scope")
+    if isinstance(scope, dict) and scope.get("kind") == "sites":
+        scope.setdefault("report_on", None)
+    return data
+
+
+def upgrade_v6(data: dict[str, Any]) -> dict[str, Any]:
+    """Earlier faithfulness curves rank by the estimates on the evaluation sample."""
+    data = copy.deepcopy(data)
+    data["logogram_spec"] = 7
+    exp = data.get("experiment")
+    if isinstance(exp, dict) and isinstance(exp.get("curve"), dict):
+        exp["curve"]["frozen"] = None
+    return data
+
+
 def _show(value: Any) -> str:
     return json.dumps(value)
 
@@ -2078,7 +2149,8 @@ def describe_curve(curve: FaithfulnessCurve) -> str:
     patched = "patching them" if curve.patch == "chosen" else "patching every other edge"
     draws = curve.control.draws
     control = f"{draws} random draw{'s' if draws != 1 else ''}, seed {curve.control.seed}"
-    return f"faithfulness of the {span} strongest edges, {patched} ({control})"
+    label = "frozen" if curve.frozen else "strongest"
+    return f"faithfulness of the {span} {label} edges, {patched} ({control})"
 
 
 def labels_text(labels: SideLabels | MetaLabels) -> str:
@@ -2200,7 +2272,12 @@ def gate_text(gate: Gate) -> str:
             f"the answer preferred on at least {gate.min_correct:.0%} of the clean prompts"
         )
     if gate.min_gap is not None:
-        parts.append(f"a mean clean–corrupt gap of at least {gate.min_gap:g}")
+        label = {
+            "absolute": "an absolute mean clean–corrupt gap",
+            "clean_higher": "a mean clean minus corrupt gap",
+            "corrupt_higher": "a mean corrupt minus clean gap",
+        }[gate.gap_direction]
+        parts.append(f"{label} of at least {gate.min_gap:g}")
     return " and ".join(parts)
 
 
@@ -2282,5 +2359,7 @@ def describe_experiment(spec: Spec) -> str:
         if chat.kind == "user_turn"
         else " · in the chat template, as the start of the reply"
     )
+    if isinstance(scope, SitesScope) and scope.report_on is not None:
+        where += f" on {len(scope.report_on)} frozen prompt rows"
     gated = "" if spec.gate is None else f" · gate: {gate_text(spec.gate)}"
     return f"{what} · {where}{metric}{wrapped}{gated}"

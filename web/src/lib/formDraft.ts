@@ -105,6 +105,7 @@ const ADDED = new Set<keyof FormState>([
   "steerContinuePrompts",
   "steerContinueTokens",
   "edgeCurve",
+  "edgeFrozen",
   "edgeCounts",
   "edgePatch",
   "edgeSeed",
@@ -211,7 +212,7 @@ const isSiteSet: Check = (v) => isObject(v) && isString(v.label) && listOf(isSit
 
 const isRandomSets: Check = (v) => isObject(v) && isNumber(v.n) && isNumber(v.seed) && oneOf("layer", "model")(v.match);
 const isDonorGroup: Check = (v) => isObject(v) && isString(v.field) && oneOf("same", "different")(v.match);
-const isGate: Check = (v) => isObject(v) && orNull(isNumber)(v.min_correct) && orNull(isNumber)(v.min_gap);
+const isGate: Check = (v) => isObject(v) && orNull(isNumber)(v.min_correct) && orNull(isNumber)(v.min_gap) && (!("gap_direction" in v) || oneOf("absolute", "clean_higher", "corrupt_higher")(v.gap_direction));
 
 const isScope: Check = (v) => {
   if (!isObject(v)) return false;
@@ -223,7 +224,7 @@ const isScope: Check = (v) => {
     case "layer_components":
       return listOf(oneOf(...STREAMS))(v.components) && isPosition(v.position);
     case "sites":
-      return listOf(isSite)(v.sites);
+      return listOf(isSite)(v.sites) && (!("report_on" in v) || orNull(listOf(isNumber))(v.report_on));
     case "features":
       // Stored before the held-out choice existed, it has neither field (see upgradeScope).
       return isPosition(v.position) && isNumber(v.top) &&
@@ -348,6 +349,7 @@ const FIELDS: { [K in keyof FormState]-?: Check } = {
   atpMethod: oneOf("gradient", "integrated_gradients"),
   atpSteps: isNumber,
   edgeCurve: isBoolean,
+  edgeFrozen: orNull(listOf(v => isObject(v) && isNumber(v.index) && isEdge(v.edge))),
   edgeCounts: isString,
   edgePatch: orNull(oneOf("chosen", "rest")),
   edgeSeed: isNumber,

@@ -47,7 +47,7 @@ V1_MINIMAL = {
 
 def test_version_1_specs_list_what_they_left_out():
     spec = Spec.model_validate(V1_MINIMAL)
-    assert spec.logogram_spec == 5
+    assert spec.logogram_spec == 7
     filled = "\n".join(spec.upgraded_fields)
     for expected in (
         'model.dtype = "float32"',
@@ -83,7 +83,7 @@ def test_version_2_specs_read_as_the_current_version_with_its_additions_off():
     }
     for experiment in (v2["experiment"], steering):
         spec = Spec.model_validate({**v2, "experiment": experiment})
-        assert spec.logogram_spec == 5 and spec.upgraded_fields == []
+        assert spec.logogram_spec == 7 and spec.upgraded_fields == []
         assert spec.tokenization.chat_template is None
         assert (spec.model.source, spec.model.sha256) == ("hub", None)
     assert spec.experiment.model_dump() == {
@@ -110,7 +110,7 @@ def test_version_3_specs_read_with_a_published_sae_and_the_logit_lens():
     before = json.loads(json.dumps(v3))
     spec = Spec.model_validate(v3)
     assert v3 == before  # the input is left as it was
-    assert spec.logogram_spec == 5 and spec.upgraded_fields == []
+    assert spec.logogram_spec == 7 and spec.upgraded_fields == []
     assert spec.sae is not None and (spec.sae.source, spec.sae.sha256) == ("hub", None)
     assert spec.predictions is not None and spec.predictions.lens is None
     # Version 4 states them.
@@ -285,7 +285,7 @@ def test_a_version_1_run_says_what_it_assumed(tiny_backend, project):
     assert "This spec is version 1" in outcome.summary["warnings"][0]
     assert "statistics.seed = 0" in outcome.summary["warnings"][0]
     saved = json.loads((outcome.folder / "spec.json").read_text(encoding="utf-8"))
-    assert saved["logogram_spec"] == 5 and saved["statistics"]["cluster"] is None
+    assert saved["logogram_spec"] == 7 and saved["statistics"]["cluster"] is None
 
 
 def test_upgrading_never_changes_the_input():

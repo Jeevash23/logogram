@@ -9,6 +9,7 @@ import type {
   DirectionRefSpec,
   ExperimentKind,
   GateSpec,
+  FrozenEdge,
   MetricKind,
   Normalization,
   PathReceiverSpec,
@@ -66,6 +67,7 @@ export interface FormState {
    * edges it patches (no default: it decides what faithfulness 1 means), and its random control's
    * seed and number of draws. */
   edgeCurve: boolean;
+  edgeFrozen: FrozenEdge[] | null;
   edgeCounts: string;
   edgePatch: "chosen" | "rest" | null;
   edgeSeed: number;
@@ -157,6 +159,7 @@ export const DEFAULT_FORM: FormState = {
   atpMethod: "gradient",
   atpSteps: DEFAULT_IG_STEPS,
   edgeCurve: true,
+  edgeFrozen: null,
   edgeCounts: DEFAULT_EDGE_COUNTS,
   edgePatch: null,
   edgeSeed: 0,
@@ -240,6 +243,7 @@ export function formFromSpec(spec: Spec): FormState {
     atpMethod: e.kind === "attribution_patching" || e.kind === "edge_attribution" ? (e.method ?? "gradient") : DEFAULT_FORM.atpMethod,
     atpSteps: (e.kind === "attribution_patching" || e.kind === "edge_attribution") && e.steps ? e.steps : DEFAULT_FORM.atpSteps,
     edgeCurve: e.kind === "edge_attribution" ? !!e.curve : DEFAULT_FORM.edgeCurve,
+    edgeFrozen: e.kind === "edge_attribution" ? e.curve?.frozen ?? null : null,
     edgeCounts: e.kind === "edge_attribution" && e.curve ? e.curve.counts.join(", ") : DEFAULT_FORM.edgeCounts,
     edgePatch: e.kind === "edge_attribution" && e.curve ? e.curve.patch : null,
     edgeSeed: e.kind === "edge_attribution" && e.curve ? e.curve.control.seed : DEFAULT_FORM.edgeSeed,

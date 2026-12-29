@@ -411,8 +411,8 @@ def _average_ties(sorted_values: np.ndarray, order: np.ndarray, B: int) -> np.nd
 
 def bootstrap_pvalues(boot: np.ndarray) -> np.ndarray:
     """Two-sided bootstrap p-values for "the mean effect is zero": twice the smaller share of
-    resamples on either side of zero (with the usual +1), so p < α exactly when the percentile
-    interval at level 1 - α excludes zero. NaN for sites without finite resamples."""
+    resamples on either side of zero (with the usual +1), with finite resolution
+    2 / (resamples + 1). NaN for sites without finite resamples."""
     B = boot.shape[1]
     with np.errstate(invalid="ignore"):
         below = (boot <= 0).sum(axis=1)
@@ -440,15 +440,15 @@ def bh_qvalues(p: np.ndarray) -> np.ndarray:
     return q
 
 
-def holm_pvalues(p: np.ndarray) -> np.ndarray:
-    """Holm-adjusted p-values: the smallest chance of any false finding among the sites at which
-    each site still counts as a finding (the step-down Bonferroni method, which holds whatever
-    the dependence between sites). NaN p-values stay NaN and don't count as tests.
+def holm_floor(sites: int, draws: int) -> float:
+    """Lowest attainable adjusted p given the two-sided +1 correction."""
+    return min(1.0, 2.0 * sites / (draws + 1))
 
-    Stricter than a q-value: a q-value bounds the share of false findings among those reported,
-    a Holm-adjusted p-value the chance that any of them is false. A bootstrap p-value is never
-    below 2 / (resamples + 1), so with many sites it takes many resamples for any adjusted value
-    to fall below 0.05.
+
+def holm_pvalues(p: np.ndarray) -> np.ndarray:
+    """Holm step-down adjusted p-values for family-wise error control.
+
+    Compare each value to the chosen family-wise threshold. Missing tests stay NaN.
     """
     out = np.full(len(p), np.nan)
     ok = np.isfinite(p)

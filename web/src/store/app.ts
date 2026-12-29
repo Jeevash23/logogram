@@ -358,7 +358,7 @@ interface Store {
   clearQueue: () => Promise<boolean>;
   startRobustness: (runId: string, change: RobustnessChange) => Promise<void>;
   /** Patch, for real, the strongest sites an attribution patching run estimated. */
-  startVerification: (runId: string, top: number) => Promise<void>;
+  startVerification: (runId: string, top: number, dataset?: string, templates?: boolean, seen?: boolean | null, circuit?: import("../api/types").CircuitOptions) => Promise<void>;
   /** Run a run's spec again, exactly as it ran, and show the new run as it streams. When it
    * finishes, a notice says whether its per-prompt values match the original's exactly. */
   rerunRun: (runId: string) => Promise<void>;
@@ -1056,16 +1056,17 @@ export const useStore = create<Store>((set, get) => ({
     await get().refreshRuns();
   },
 
-  startVerification: async (runId, top) => {
+  startVerification: async (runId, top, dataset, templates, seen, circuit) => {
     const seq = projectSeq;
-    const out = await get().guard(() => api.verify(runId, top));
+    const out = await get().guard(() => api.verify(runId, top, dataset, templates, seen, circuit));
     if (!out || seq !== projectSeq) return;
     get().applyJob(out.job);
     set((s) => ({
       pendingRunId: out.run_id,
       compareIds: [runId, out.run_id],
       compareMode: "side",
-      view: "compare",
+      view: circuit ? "results" : "compare",
+      ...(circuit ? { activeRunId: out.run_id, selection: null } : {}),
       live: { ...s.live, [out.run_id]: s.live[out.run_id] ?? emptyLive(out.run_id) },
     }));
     await get().refreshRuns();

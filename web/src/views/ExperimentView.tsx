@@ -96,7 +96,8 @@ export function ExperimentView() {
     if (!form.nameEdited && suggested && form.name !== suggested) setForm({ name: suggested }, { record: false });
   }, [suggested, form.nameEdited, form.name, setForm]);
 
-  const n = dataset ? Math.min(dataset.n, form.limit ?? dataset.n) : 0;
+  const frozen = form.scope.kind === "sites" ? form.scope.report_on : null;
+  const n = frozen?.length ?? (dataset ? Math.min(dataset.n, form.limit ?? dataset.n) : 0);
   const arch = model.info ?? null;
   const noBos = model.info?.extra?.bos === false;
   const rows =
@@ -150,6 +151,11 @@ export function ExperimentView() {
 
       <div className={e.layout}>
       <div className={e.form}>
+        {frozen && <div className={e.text}>Frozen sample · {plural(frozen.length, "prompt")} from the original dataset.
+          <Button size="small" variant="ghost" onClick={() => {
+            if (form.scope.kind === "sites") setForm({ scope: { ...form.scope, report_on: null } });
+          }}>Use all eligible prompts</Button>
+        </div>}
         {form.predictions && <section className={e.section} aria-label="Included prediction diagnostic">
           <h2 className={e.sectionTitle}>Layer prediction diagnostic</h2>
           <p className={s.small}>{form.predictions.method === "tuned_lens" ? `Tuned lens ${form.predictions.lens?.name ?? ""}` : "Final-norm logit lens"} · {form.predictions.which} prompt {form.predictions.prompt_index} · {form.predictions.position.kind === "last" ? "last token" : `token index ${form.predictions.position.index}`} · top {form.predictions.top_k} tokens. Saved as predictions.json beside this run’s intervention results.</p>
@@ -624,10 +630,13 @@ function EdgeSettings({ form, onChange }: { form: FormState; onChange: (patch: P
         patching from the results.
       </p>
       <Checkbox checked={form.edgeCurve} onChange={(edgeCurve) => onChange({ edgeCurve })}>
-        Patch the strongest edges as a circuit, for a faithfulness curve beside edges chosen at random
+        Patch the {form.edgeFrozen ? "frozen" : "strongest"} edges as a circuit, for a faithfulness curve beside edges chosen at random
       </Checkbox>
       {form.edgeCurve && (
         <>
+          {form.edgeFrozen && <div className={s.small}>Frozen edge indices · {form.edgeFrozen.map(e => e.index).join(", ")}
+            <Button variant="ghost" size="small" onClick={() => onChange({ edgeFrozen: null })}>Clear selection and rank again</Button>
+          </div>}
           <Choices
             label="The curve patches"
             value={form.edgePatch}
@@ -648,7 +657,7 @@ function EdgeSettings({ form, onChange }: { form: FormState; onChange: (patch: P
           />
           {!form.edgePatch && <p className={e.required}>Required: it decides what faithfulness 1 means, so there&rsquo;s no default.</p>}
           <div className={s.grid3}>
-            <Field label="Numbers of edges" help={"error" in counts ? counts.error : "Each is a circuit of that many of the strongest edges. Numbers above the graph's size are left out."}>
+            <Field label="Numbers of edges" help={"error" in counts ? counts.error : form.edgeFrozen ? "Use prefixes of the frozen list, ending with the full selection." : "Each is a circuit of that many of the strongest edges. Numbers above the graph's size are left out."}>
               <Input value={form.edgeCounts} onChange={(ev) => onChange({ edgeCounts: ev.target.value })} spellCheck={false} aria-invalid={"error" in counts} />
             </Field>
             <Field label="Random draws" help={validDraws ? "Edges chosen at random, this many times for each number." : "A whole number from 1 to 16."}>
@@ -1567,7 +1576,7 @@ function ScopeEditor({
                 oneToken={oneToken}
                 unlined={unlined}
                 onChange={(position) =>
-                  onChange({ kind: "sites", sites: scope.sites.map((x, j) => (j === i ? { ...x, position } : x)) })
+                  onChange({ ...scope, sites: scope.sites.map((x, j) => (j === i ? { ...x, position } : x)) })
                 }
               />
             </Field>

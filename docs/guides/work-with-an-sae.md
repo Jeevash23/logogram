@@ -72,7 +72,7 @@ To patch one feature yourself, name it as a site:
 
 ```json
 "experiment": {"kind": "activation_patching", "direction": "clean_to_corrupt"},
-"scope": {"kind": "sites", "sites": [
+"scope": {"kind": "sites", "report_on": null, "sites": [
   {"kind": "sae_feature", "layer": 8, "feature": 1234, "position": {"kind": "last"}}
 ]}
 ```

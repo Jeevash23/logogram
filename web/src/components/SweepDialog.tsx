@@ -107,7 +107,7 @@ function SweepForm({ runId }: { runId: string }) {
         if (!open) close();
       }}
       title="Sweep this run"
-      description="Run its spec once for each of several values of one choice, one run after another. The sweep then shows which of its strongest sites keep their sign and size across the values."
+      description="Run its spec once for each of several values of one choice, one run after another. The sweep then shows which of its strongest sites show consistent direction with overlapping intervals across the values."
       wide
       footer={
         <>

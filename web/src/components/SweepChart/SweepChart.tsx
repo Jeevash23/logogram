@@ -37,7 +37,8 @@ interface Props {
 const TRACK = 64;
 const VERDICT_W = 176;
 const VERDICTS: Record<SweepSite["verdict"], string> = {
-  holds: "keeps sign and size",
+  holds: "consistent direction",
+  uncertain: "direction uncertain",
   size: "changes size",
   sign: "flips sign",
   unknown: "too few values",

@@ -450,3 +450,11 @@
 .leftOut li + li {
   margin-top: 2px;
 }
+.candidates {
+  display: grid;
+  gap: 8px;
+  max-height: 170px;
+  overflow: auto;
+  padding: 8px 3px;
+  border-block: 1px solid var(--line);
+}

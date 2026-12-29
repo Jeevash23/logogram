@@ -4,7 +4,7 @@
 
 Every experiment is a `spec.json`: the single description of an experiment, which the app, `logogram run` and the Python API all run the same way. Nothing that can change a number is left implicit. A spec states every such field, and a spec that leaves one out is refused with the field's name. This page lists every field, from the models in [`src/logogram/spec.py`](https://github.com/Jeevash23/logogram/blob/main/src/logogram/spec.py).
 
-This is version 5. Version 1 specs (Logogram 0.1) still run: each choice one leaves out takes the value version 1 gave it, the run's first warning lists those values, and `logogram validate SPEC.json` shows them without running anything. Version 2 specs (Logogram 0.2 to 0.4) read with what version 3 added turned off, which is what they did: no chat template, a model from Hugging Face, and steering along the mean difference without continuations. Version 3 specs (Logogram 0.5 and 0.6) read as version 4 with what version 4 adds turned off: the SAE a spec names is a published one, and the layer predictions read the logit lens. Version 4 also adds methods and sources that a version 3 spec can't name.
+This is version 7. Version 1 specs (Logogram 0.1) still run: each choice one leaves out takes the value version 1 gave it, the run's first warning lists those values, and `logogram validate SPEC.json` shows them without running anything. Version 2 specs (Logogram 0.2 to 0.4) read with what version 3 added turned off, which is what they did: no chat template, a model from Hugging Face, and steering along the mean difference without continuations. Version 3 specs (Logogram 0.5 and 0.6) read as version 4 with what version 4 adds turned off: the SAE a spec names is a published one, and the layer predictions read the logit lens. Version 4 also adds methods and sources that a version 3 spec can't name. Version 5 adds experimental controls. Version 6 preserves older absolute gap gates and reads earlier lists of sites with `report_on` set to null. Version 7 reads earlier curves with `frozen` set to null, ranking edges on the measured prompts.
 
 Objects that come in several kinds (an experiment, a scope, a position, ...) say which with their `kind`, and each kind has fields of its own.
 
@@ -12,7 +12,7 @@ The bundled IOI example's spec:
 
 ```json
 {
-  "logogram_spec": 5,
+  "logogram_spec": 7,
   "name": "Which heads restore the answer?",
   "notes": "Run each corrupt prompt (the subject is replaced by the indirect object, so the model should prefer the other name) and patch in one head's output from the clean prompt at every position. A normalized effect of 1 means that head alone restores the clean behavior; negative values mean the head works against the answer.",
   "model": {
@@ -48,7 +48,7 @@ The bundled IOI example's spec:
     "normalization": "dataset_gap"
   },
   "statistics": {
-    "bootstrap": 1000,
+    "bootstrap": 10000,
     "ci": 0.95,
     "seed": 0,
     "cluster": null,
@@ -69,7 +69,7 @@ An experiment: what runs, on which model and prompts, and how its numbers are me
 
 | Field | Type | Allowed values | Description |
 |---|---|---|---|
-| `logogram_spec` | integer | `5` | The spec's version. Version 1, 2, 3 and 4 specs are read too, as version 5. |
+| `logogram_spec` | integer | `7` | The spec's version. Versions 1 through 6 are upgraded to version 7. |
 | `name` | string | 1 to 200 characters | What the experiment is called, in the history and the results. |
 | `notes` (optional, default `""`) | string | any | What you expect and why, saved with the spec and shown beside the results. |
 | `model` | object | [Model](#model) | The model, exactly: its files, precision, device and weight processing. |
@@ -392,6 +392,7 @@ An explicit list of sites, for example a single head chosen on the map.
 |---|---|---|---|
 | `kind` | string | `"sites"` | Which scope this is: always `sites` here. |
 | `sites` | list of objects | not empty; each [Site](#site) | The sites, each intervened on alone: one result per site. |
+| `report_on` | list of integers or null | at least 2 items; each 0 or more, or `null` | Original zero-based dataset rows measured by a frozen patch, in order, or `null` for all. |
 
 ### Scope: features
 
@@ -610,7 +611,8 @@ the results are seen.
 | Field | Type | Allowed values | Description |
 |---|---|---|---|
 | `min_correct` | number or null | more than 0 and at most 1, or `null` | The least share of the clean prompts on which the model must prefer the answer to the distractor (log P(answer) > log P(distractor)), such as 0.9; `null` for no such bar. |
-| `min_gap` | number or null | more than 0, or `null` | The least gap between the clean and the corrupt prompts in the metric, as the size of its mean over prompts; `null` for no such bar. |
+| `gap_direction` | string | `"absolute"`, `"clean_higher"` or `"corrupt_higher"` | Use the absolute mean gap, clean minus corrupt, or corrupt minus clean. |
+| `min_gap` | number or null | more than 0, or `null` | The minimum mean gap in the selected direction, or `null` for no gap check. |
 
 ## Prediction settings
 
@@ -787,7 +789,7 @@ Greedy continuations of the first held-out prompts, without steering and at each
 
 ## Path receiver
 
-In a spec at `experiment.receivers[]` (experiment `path_patching`) and `scope.edges[].receiver` (scope `edges`).
+In a spec at `experiment.receivers[]` (experiment `path_patching`), `scope.edges[].receiver` (scope `edges`) and `experiment.curve.frozen[].edge.receiver` (experiment `edge_attribution`).
 
 One of these, chosen by `kind`: [`head`](#path-receiver-head), [`logits`](#path-receiver-logits) or [`mlp`](#path-receiver-mlp).
 
@@ -828,7 +830,7 @@ A later MLP's input: the residual stream as that MLP reads it, before its normal
 
 In a spec at `experiment.curve` (experiment `edge_attribution`).
 
-The k strongest edges as a circuit, for each k of `counts`.
+The first k frozen edges or the k strongest edges as a circuit, for each k of `counts`.
 
 `patch` says which edges carry the source prompt's values in the receiver run: with
 `"chosen"`, the chosen edges do and every other edge keeps the receiver's own; with
@@ -840,6 +842,7 @@ every edge chosen that the chosen edges close: 0 with none, 1 with every edge of
 |---|---|---|---|
 | `counts` | list of integers | 1 to 24 items; each 1 or more | The numbers of edges chosen, increasing: the curve's points. |
 | `patch` | string | `"chosen"` or `"rest"` | Which edges carry the source prompt's values: the chosen ones, or every other one. |
+| `frozen` | list of objects or null | 1 to 200 items; each [Frozen edge](#frozen-edge), or `null` | Ordered connections fixed before evaluation, or `null` to rank on this run. |
 | `control` | object | [Random edges](#random-edges) | The same counts of edges chosen at random, the curve to compare with. |
 
 ## Direction
@@ -977,7 +980,7 @@ effect lies among its random sets'.
 
 ## Edge
 
-In a spec at `scope.edges[]` (scope `edges`).
+In a spec at `scope.edges[]` (scope `edges`) and `experiment.curve.frozen[].edge` (experiment `edge_attribution`).
 
 A sender's output read directly by one receiver's input, through the residual stream.
 
@@ -1052,6 +1055,17 @@ subject remove the subject and whatever follows from it.
 | `field` | string | any | A field of the prompts' meta, such as `template`. |
 | `match` | string | `"same"` or `"different"` | Draw donors among the prompts with the same value of the field as the prompt (same), or among those with a different value (different). |
 
+## Frozen edge
+
+In a spec at `experiment.curve.frozen[]` (experiment `edge_attribution`).
+
+A connection chosen before evaluation. Check both its index and endpoints.
+
+| Field | Type | Allowed values | Description |
+|---|---|---|---|
+| `index` | integer | 0 or more | Zero-based edge index in the discovery graph. |
+| `edge` | object | [Edge](#edge) | Discovery endpoints, checked against the loaded graph before patching. |
+
 ## Random edges
 
 In a spec at `experiment.curve.control` (experiment `edge_attribution`).
@@ -1067,7 +1081,7 @@ estimates.
 
 ## Edge sender
 
-In a spec at `scope.edges[].sender` (scope `edges`).
+In a spec at `scope.edges[].sender` (scope `edges`) and `experiment.curve.frozen[].edge.sender` (experiment `edge_attribution`).
 
 The node an edge starts from: the embeddings, an attention head's output, or an MLP's.
 

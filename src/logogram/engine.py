@@ -436,10 +436,14 @@ def check_gate(spec: Spec, baselines: Baselines) -> None:
             )
     if gate.min_gap is not None:
         what = METRIC_LABELS[spec.scored.kind]
-        gap = float(np.abs((baselines.clean - baselines.corrupt).mean()))
+        signed = float((baselines.clean - baselines.corrupt).mean())
+        gap = {"absolute": abs(signed), "clean_higher": signed, "corrupt_higher": -signed}[
+            gate.gap_direction
+        ]
         if not np.isfinite(gap) or gap < gate.min_gap:
             short.append(
-                f"the mean clean–corrupt gap in the {what} is {gap:.3f}, and the gate asks for "
+                f"the signed mean clean–corrupt gap in the {what} is {signed:.3f}, "
+                f"and the gate ({gate.gap_direction.replace('_', ' ')}) asks for "
                 f"at least {gate.min_gap:g}"
             )
     if short:
@@ -675,6 +679,11 @@ def run_experiment(
 
     Sweeps report the sites they finish through ``on_layer``; the methods that measure every site
     in one pass per batch of prompts report the prompts they finish through ``on_prompts``."""
+    if isinstance(spec.scope, SitesScope) and spec.scope.report_on is not None:
+        indices = spec.scope.report_on
+        if indices[-1] >= len(prompts) or any(prompts[i].index != i for i in indices):
+            raise EngineError("Frozen prompt indices do not match the original dataset.")
+        prompts = [prompts[i] for i in indices]
     sae = kwargs.pop("sae", None)
     on_prompts: PromptsFn | None = kwargs.pop("on_prompts", None)
     # The saved directions the spec names, pinned by the runner (logogram.directions).

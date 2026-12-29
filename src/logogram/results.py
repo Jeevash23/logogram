@@ -242,6 +242,8 @@ def build_summary(
     An edge attribution run reports its strongest edges, an ACDC run its circuit's edges and then
     the strongest (edges.parquet beside the summary holds every edge's statistics)."""
     b = result.baselines
+    # The family includes unlisted edges. Count it before truncating the display.
+    holm_tests = int(np.isfinite(stats.p_holm).sum()) if stats.p_holm is not None else 0
     graph_run = result.extra.get("edges") or result.extra.get("acdc")
     if kept is None and graph_run is not None:
         from logogram.edges import correction_counts, reported_edges
@@ -249,6 +251,8 @@ def build_summary(
         # Counted over every edge: the summary lists only the strongest.
         graph_run["corrections"] = correction_counts(stats, 1 - spec.statistics.ci)
         circuit = result.extra["acdc"]["kept"] if "acdc" in result.extra else None
+        if graph_run.get("curve"):
+            circuit = graph_run["curve"].get("frozen_indices") or circuit
         top = reported_edges(stats, circuit)
         if "acdc" in result.extra:
             result.extra["acdc"]["reported"] = len(top)
@@ -379,6 +383,18 @@ def build_summary(
                     f"{key}), too few for reliable intervals. Use prompts from "
                     f"more {key} values, or read the intervals as rough."
                 )
+    if stats.p_holm is not None:
+        from logogram.stats import holm_floor
+
+        tests = holm_tests
+        floor = holm_floor(tests, spec.statistics.bootstrap)
+        if floor >= 0.05:
+            warnings.append(
+                f"Holm resolution: with {tests:,} finite tests and {spec.statistics.bootstrap:,} "
+                f"resamples, the smallest possible adjusted p is {floor:.5g}. "
+                f"A value below 0.05 requires at least {40 * tests:,} resamples. "
+                "This is a resolution limit, not evidence of no effect."
+            )
     summary = {
         "logogram_summary": SUMMARY_VERSION,
         "run_id": run_id,
@@ -416,8 +432,7 @@ def build_summary(
                 f"Simultaneous bands hold for all {len(result.sites)} sites together with "
                 f"{spec.statistics.ci:.0%} confidence (max-rank percentile method); q-values are "
                 "Benjamini–Hochberg adjusted bootstrap p-values over the same sites, and "
-                "Holm-adjusted p-values bound the chance that even one site reported is there "
-                "by chance."
+                "Holm-adjusted p-values are compared with the chosen family-wise error threshold."
                 if stats.band_level is not None
                 else None
             ),

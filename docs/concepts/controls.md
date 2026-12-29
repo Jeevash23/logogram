@@ -17,11 +17,13 @@ two bars and uses either or both.
 
 * `min_correct` is the least share of the clean prompts on which the model must prefer the answer
   to the distractor, such as 0.9.
-* `min_gap` is the least gap between the clean and the corrupt prompts in the metric, as the size
-  of its mean over prompts.
+* `min_gap` sets the required mean difference in metric units. With `gap_direction` set to
+  `clean_higher`, the mean clean score must exceed the corrupt score by at least this amount.
+  Choose `corrupt_higher` for the reverse. With `absolute`, either direction passes if the
+  absolute value of the mean gap is large enough. Older specs retain this last behavior.
 
 ```json
-"gate": {"min_correct": 0.9, "min_gap": 1.0}
+"gate": {"min_correct": 0.9, "min_gap": 1.0, "gap_direction": "clean_higher"}
 ```
 
 In the app the gate is its own section of the experiment form, below the metric. A run stopped by

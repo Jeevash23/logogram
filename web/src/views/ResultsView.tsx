@@ -5,7 +5,7 @@ import type { ExperimentSpec, Layout, Side, SiteBase, SiteResult, Spec, Steering
 import { Heatmap, type Axis } from "../components/Heatmap/Heatmap";
 import { ScaleBar } from "../components/Heatmap/ScaleBar";
 import { Logogram } from "../components/Logogram";
-import { Button, Callout, Checkbox, Empty, Icon, menuClasses, Progress, Segmented } from "../components/ui";
+import { Button, Callout, Checkbox, Dialog, Field, Input, Select, Empty, Icon, menuClasses, Progress, Segmented } from "../components/ui";
 import { divergingScale, niceBound, SCALE_FLOOR, type ColorScale, type ResolvedTheme } from "../lib/color";
 import { ago, capitalize, ci, count, duration, num, pct, plural, qText, shortRevision, signed } from "../lib/format";
 import { modelName, siteValue, useActiveRun, useArchitecture, useRunProfile } from "../lib/hooks";
@@ -111,6 +111,8 @@ export function ResultsView() {
   const strongest = resultList
     .filter((x) => x.effect.mean !== null && !x.variant?.control && (layout?.kind !== "das" || x.variant?.subspace === "learned"))
     .sort((a, b) => (accuracy ? (b.effect.mean ?? 0) - (a.effect.mean ?? 0) : Math.abs(b.effect.mean ?? 0) - Math.abs(a.effect.mean ?? 0)))[0];
+  const held = summary?.features?.reported_on;
+  const frozen = spec?.scope.kind === "sites" ? spec.scope.report_on : null;
   const provenance = [
     status === "running" ? (elsewhere ? "Running in another process" : "Running") : status === "finished" ? `Finished ${ago(manifest?.finished_at)}` : status === "draft" ? "Not run yet" : status === "failed" ? "Failed" : "Cancelled",
     manifest?.wall_time_s !== undefined && manifest?.wall_time_s !== null ? duration(manifest.wall_time_s) : null,
@@ -163,11 +165,15 @@ export function ResultsView() {
                   variant="primary"
                   disabled={job?.status === "running"}
                   onClick={() => void useStore.getState().startVerification(run.id as string, VERIFY_TOP)}
-                  tip={job?.status === "running" ? "A run is in progress. This can start when it finishes." : "Patch the sites with the largest estimated effects, for real, and compare"}
+                  tip={job?.status === "running" ? "A run is in progress. This can start when it finishes." : held ? "Patch discovery-ranked features on the same reporting prompts" : "Patch the sites with the largest estimated effects, for real, and compare"}
                 >
-                  Verify top {VERIFY_TOP} by patching
+                  {held ? `Verify ${Math.min(VERIFY_TOP, summary?.sites.length ?? 0)} on held-out prompts` : `Verify top ${VERIFY_TOP} by patching`}
                 </Button>
               )}
+              {run.id && summary && spec && ((spec.scope.kind === "heads" &&
+                (spec.experiment.kind === "activation_patching" || spec.experiment.kind === "attribution_patching")) ||
+                spec.scope.kind === "graph") &&
+                <FreshPrompts key={run.id} id={run.id} spec={spec} summary={summary} busy={job?.status === "running"} selected={selectedSite?.index} />}
               {ranked.length > 0 && (
                 <Button onClick={() => setCircuitOpen(true)} tip="Keep the strongest sites alone, 1, 2, 4, 8 … of them, and replace the rest of the model">
                   Test the top sites as a circuit
@@ -248,6 +254,11 @@ export function ResultsView() {
         <Callout title="This experiment hasn't run yet">Open it in the form and press Run.</Callout>
       )}
 
+      {manifest?.derived_from?.kind === "verification" && <p className={r.sample}>
+        Verification of {manifest.derived_from.run} · {manifest.derived_from.change}
+      </p>}
+      {held && <p className={r.sample}>Selected on {summary?.features?.chosen_on?.length} prompts · estimated on {held.length} others. Verification keeps the original discovery order and the same reporting prompts.</p>}
+      {frozen && <details className={r.sample}><summary>{frozen.length} frozen prompt rows · Show dataset indices</summary>{frozen.join(", ")}</details>}
       {summary && (
         <dl className={r.figures} aria-label="The run at a glance">
           {summary.acdc ? (
@@ -1092,4 +1103,95 @@ function SweepSummary({ results, total, label, unit = "heads" }: { results: Site
       <p className={r.summaryNote}>Select a dot or a heatmap cell to inspect its per-prompt evidence.</p>
     </div>
   );
+}
+
+
+/** Test only the sites selected before opening the second sample. */
+function FreshPrompts({ id, spec, summary, busy, selected }: { selected?: number; id: string; spec: Spec; summary: Summary; busy: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [path, choose] = useState("");
+  const [templates, requireTemplates] = useState(false);
+  const [seen, setSeen] = useState("unknown");
+  const datasets = useStore(st => st.project?.datasets);
+  const graph = spec.scope.kind === "graph";
+  const [joint, setJoint] = useState(graph);
+  const [manual, setManual] = useState<number[] | null>(null);
+  const [draws, setDraws] = useState(4);
+  const [seed, setSeed] = useState(0);
+  const [reuse, setReuse] = useState(false);
+  const [patch, setPatch] = useState<"chosen" | "rest">(summary.acdc ? "rest" : "chosen");
+  const [search, setSearch] = useState("");
+  const title = graph ? "Test frozen circuit" : "Test on fresh prompts";
+  const noun = graph ? "edges" : "heads";
+  const kept = useMemo(() => summary.acdc ? new Set(summary.acdc.kept) : null, [summary]);
+  const ranked = useMemo(() => summary.sites.filter(s => s.effect.mean != null && (!kept || kept.has(s.index)))
+    .sort((a,b) => Math.abs(b.effect.mean!) - Math.abs(a.effect.mean!) || a.index - b.index), [summary]);
+  const max = Math.min(ranked.length, 200);
+  const [top, setTop] = useState(Math.min(5, max));
+  const choices = (datasets ?? []).filter(d => !d.error && d.sha256 !== spec.dataset.sha256);
+  const indices = manual ?? ranked.slice(0, top).map(x => x.index);
+  const valid = manual ? manual.length > 0 && manual.length <= 200 : Number.isInteger(top) && top > 0 && top <= max;
+  const validControls = Number.isInteger(draws) && draws >= 1 && draws <= 16 && Number.isInteger(seed) && seed >= 0 && seed < 2**32;
+  const same = joint && reuse;
+  return <>
+    <Button onClick={() => setOpen(true)} disabled={!max || busy}>{title}</Button>
+    <Dialog open={open} onOpenChange={setOpen} title={title}>
+      <div className={s.view}>
+        <p>Freeze {noun} by absolute effect in this run{kept ? ", among those ACDC kept" : ""}. Exact patching keeps the original direction, metric and gate.</p>
+        {!graph && <Checkbox checked={joint} onChange={v => { setJoint(v); setManual(null); }}>Test together, individually and against layer-matched random heads</Checkbox>}
+        <Field label={`Number of ${noun}`}>
+          <Input type="number" min={1} max={max} value={top} disabled={!!manual} onChange={ev => setTop(Number(ev.target.value))} />
+        </Field>
+        {joint && <div>
+          <Checkbox checked={manual !== null} onChange={v => setManual(v ? (selected != null && ranked.some(x => x.index === selected) ? [selected] : indices) : null)}>Choose specific {noun}</Checkbox>
+          {manual && <>
+            <Field label={`Filter listed ${noun}`}><Input value={search} onChange={ev => setSearch(ev.target.value)} /></Field>
+            <div className={r.candidates}>
+            {ranked.filter(x => x.label.toLowerCase().includes(search.trim().toLowerCase())).map(x =>
+              <Checkbox key={x.index} checked={manual.includes(x.index)} onChange={v => setManual(v ? [...manual, x.index] : manual.filter(i => i !== x.index))}>
+                {x.label} · {signed(x.effect.mean, 3)}
+              </Checkbox>)}
+            </div>
+          </>}
+        </div>}
+        <p className={s.small}>{valid ? indices.map(i => ranked.find(x => x.index === i)?.label).join(" · ") : `Choose 1 to ${max} ${noun}.`}</p>
+        {joint && <>
+          {graph && <Field label="Edges carrying source values">
+            <Select value={patch} onChange={ev => setPatch(ev.target.value as "chosen" | "rest")}>
+              <option value="chosen">Only the frozen edges</option>
+              <option value="rest">Every edge except the frozen edges</option>
+            </Select>
+          </Field>}
+          <div className={s.grid2}>
+            <Field label="Random control sets"><Input type="number" min={1} max={16} value={draws} onChange={ev => setDraws(Number(ev.target.value))}/></Field>
+            <Field label="Control seed"><Input type="number" min={0} max={4294967295} value={seed} onChange={ev => setSeed(Number(ev.target.value))}/></Field>
+          </div>
+          {graph && <p className={s.small}>The joint patch is compared with equally sized random edge sets. New gradient estimates are descriptive and cannot change the frozen set.</p>}
+          <Checkbox checked={reuse} onChange={setReuse}>Reuse discovery prompts for an exploratory check</Checkbox>
+        </>}
+        {!same && <>
+        <Field label="Confirmation dataset">
+          <Select value={path} onChange={ev => { choose(ev.target.value); setSeen("unknown"); }}>
+            <option value="">Choose another dataset</option>
+            {choices.map(d => <option key={d.path} value={d.path}>{d.name}</option>)}
+          </Select>
+        </Field>
+        <p className={s.small}>{!choices.length && "Generate or import a second dataset in Prompts. "}Reused clean or corrupt text is rejected. Template IDs come from the dataset and can miss equivalent wording.</p>
+        <Checkbox checked={templates} onChange={requireTemplates}>Require disjoint template IDs (meta.template on every pair)</Checkbox>
+        <Field label="Have you seen results on the confirmation prompts?">
+          <Select value={seen} onChange={ev => setSeen(ev.target.value)}>
+            <option value="unknown">Unknown</option>
+            <option value="no">No</option>
+            <option value="yes">Yes · exploratory follow-up</option>
+          </Select>
+        </Field>
+        </>}
+        <Button variant="primary" disabled={busy || !valid || (joint && !validControls) || (!same && !choices.some(d => d.path === path))} onClick={() => {
+          setOpen(false);
+          void useStore.getState().startVerification(id, indices.length, same ? undefined : path, !same && templates,
+            same || seen === "unknown" ? null : seen === "yes", joint ? { circuit: true, patch, draws, seed, indices } : undefined);
+        }}>{joint ? "Run circuit check" : "Patch frozen heads"}</Button>
+      </div>
+    </Dialog>
+  </>;
 }

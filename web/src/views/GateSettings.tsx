@@ -1,5 +1,5 @@
 import type { GateSpec } from "../api/types";
-import { Checkbox, Field, Input } from "../components/ui";
+import { Checkbox, Field, Input, Select } from "../components/ui";
 import s from "./views.module.css";
 import e from "./ExperimentView.module.css";
 
@@ -22,7 +22,7 @@ function parsed(text: string, scale = 1): number | null {
 export function GateSettings({ gate, onChange }: { gate: GateSpec | null; onChange: (gate: GateSpec | null) => void }) {
   return (
     <div className={e.stack}>
-      <Checkbox checked={gate !== null} onChange={(on) => onChange(on ? { min_correct: 0.9, min_gap: null } : null)}>
+      <Checkbox checked={gate !== null} onChange={(on) => onChange(on ? { min_correct: 0.9, min_gap: null, gap_direction: "absolute" } : null)}>
         Stop the run unless the model shows the behavior
       </Checkbox>
       <p className={s.small}>
@@ -42,7 +42,14 @@ export function GateSettings({ gate, onChange }: { gate: GateSpec | null; onChan
               onChange={(ev) => onChange({ ...gate, min_correct: parsed(ev.target.value, 100) })}
             />
           </Field>
-          <Field label="Mean clean–corrupt gap, at least" help="In the metric's own units, as a size. Empty for no such bar.">
+          <Field label="Gap direction">
+            <Select value={gate.gap_direction ?? "absolute"} onChange={ev => onChange({ ...gate, gap_direction: ev.target.value as GateSpec["gap_direction"] })}>
+              <option value="absolute">Absolute mean gap (either direction)</option>
+              <option value="clean_higher">Clean minus corrupt</option>
+              <option value="corrupt_higher">Corrupt minus clean</option>
+            </Select>
+          </Field>
+          <Field label="Minimum mean gap" help="In metric units. Leave empty to skip this check.">
             <Input type="number" min={0} step={0.1} value={typed(gate.min_gap)} onChange={(ev) => onChange({ ...gate, min_gap: parsed(ev.target.value) })} />
           </Field>
         </div>

@@ -139,7 +139,7 @@ test("layer selection stages exact sites and persists research notes", async ({ 
   await expect(page.getByRole("checkbox", { name: "Prepend the beginning-of-sequence token" })).not.toBeChecked();
   await page.getByRole("button", { name: "Preview spec", exact: true }).click();
   const spec = JSON.parse(await page.getByLabel("Spec JSON").innerText());
-  expect(spec.scope).toEqual({ kind: "sites", sites: [{ kind: "head", layer: 0, head: 0, position: { kind: "index", index: 9 } }] });
+  expect(spec.scope).toEqual({ kind: "sites", report_on: null, sites: [{ kind: "head", layer: 0, head: 0, position: { kind: "index", index: 9 } }] });
   await page.reload();
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await page.getByRole("button", { name: "Research notes", exact: true }).click();

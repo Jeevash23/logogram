@@ -110,3 +110,30 @@ receiver's own input.
 * Sundararajan, Taly and Yan (2017). *Axiomatic Attribution for Deep Networks.* ICML.
 * Hanna, Pezzelle and Belinkov (2024). *Have Faith in Faithfulness: Going Beyond Circuit Overlap
   When Finding Model Mechanisms.* COLM.
+
+
+## Verification samples
+
+When an SAE sweep chooses features on part of the data, verification takes the first features
+in discovery order and patches exactly the reporting rows. The generated `sites` scope records
+the original zero-based indices in `report_on`. The dataset hash pins the file. The comparison
+is paired. This measures agreement on the reporting sample, not generalization to new prompts.
+Previously saved verifications keep their original sample.
+
+After activation patching or attribution patching over heads, **Test on fresh prompts** ranks
+the heads by absolute effect on the original run and freezes their positions. Choose a second
+project dataset. The new run applies exact patches to every pair, including those beyond any
+limit on the first file. The comparison is unpaired. A saved prediction diagnostic tied to an
+original prompt is omitted. The input file, model, sites, metric and gate are pinned in the spec.
+
+The same action is available as `logogram verify RUN --top 5 --dataset new.jsonl` or
+`lg.verify_run(run, top=5, dataset="new.jsonl")`. Any exact reuse of clean or corrupt text
+from the original file, even from rows beyond its limit, is refused. Use at least two distinct
+pairs. The result records how many template IDs the files share if both have a nonempty
+`meta.template` string for every pair. Choose **Require disjoint template IDs** or
+`--require-new-templates` (Python `require_new_templates=True`) to refuse missing or shared IDs.
+This checks labels only. Different labels may still describe similar sentences.
+
+Record earlier exposure to confirmation results with `--seen-results` or `--unseen-results`
+(Python `prior_exposure=True` or `False`). Leaving it unspecified records unknown.
+Choose your success criterion and independent data before running.

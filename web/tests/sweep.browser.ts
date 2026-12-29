@@ -104,7 +104,7 @@ test("a sweep over a seed: started from a run, read across its values, reached f
   await expect(tab("Sweeps")).toHaveAttribute("aria-current", "page");
   await expect(page).toHaveURL(/#\/sweep\/[^/]+$/);
   const title = main.getByRole("heading", { level: 1 });
-  await expect(title).toHaveText(/^\d+ of \d+ sites? (keeps its|keep their) sign and size across 3 donor seeds$/, { timeout: 90_000 });
+  await expect(title).toHaveText(/^\d+ of \d+ sites? (shows|show) consistent direction with overlapping intervals across 3 donor seeds$/, { timeout: 90_000 });
   await expect(main.getByText("Donors, run once for each of 3 donor seeds: 0, 1 and 2.")).toBeVisible();
   const values = main.getByRole("region", { name: "The values and their runs" });
   await expect(values.getByRole("row")).toHaveCount(4);

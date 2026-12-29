@@ -2,6 +2,20 @@
 
 What changed in each version of Logogram.
 
+## Unreleased
+
+- Spec 7 freezes edge identities and endpoints before joint interventions. Test selected
+  heads and edges on new prompts with reproducible random controls. Whole graphs flag
+  disconnected selections. Large mask sets can be rebuilt one at a time.
+- Spec 6 preserves discovery rank and reporting rows when verifying split SAE runs.
+  Older gates use absolute gaps. New gates can require either signed direction.
+- Head sweeps can freeze their strongest heads and patch them on disjoint text through
+  the app, Python or `logogram verify --dataset`. Require disjoint template IDs and record
+  earlier exposure to results. The IOI guide includes a worked example with matched
+  controls and a second corruption, plus a direct Transformers check on the bundled task.
+- The IOI example uses 10,000 bootstrap draws. Configure and saved results flag insufficient
+  Holm resolution. Sweeps distinguish uncertain direction from overlapping same-sign intervals.
+
 ## 0.8.0 (2026-11-26)
 
 Controls a result is read against: a gate on the baseline, random sets of the same size beside a

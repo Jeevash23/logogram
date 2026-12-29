@@ -427,8 +427,8 @@ export const api = {
   reproduction: (id: string) => get<Reproduction>(`/api/runs/${encodeURIComponent(id)}/reproduction`),
   robustness: (id: string, change: RobustnessChange) =>
     post<{ run_id: string; job: Job }>(`/api/runs/${encodeURIComponent(id)}/robustness`, change),
-  verify: (id: string, top: number) =>
-    post<{ run_id: string; job: Job }>(`/api/runs/${encodeURIComponent(id)}/verify`, { top }),
+  verify: (id: string, top: number, dataset?: string, require_new_templates = false, prior_exposure: boolean | null = null, circuit?: import("./types").CircuitOptions) =>
+    post<{ run_id: string; job: Job }>(`/api/runs/${encodeURIComponent(id)}/verify`, { top, dataset, require_new_templates, prior_exposure, ...circuit }),
   /** An edge attribution spec on the loaded model, before it runs: the graph's size, what a run
    * costs, and why it would be refused. */
   edgePlan: (spec: Spec) => post<EdgePlan>("/api/edges/plan", { spec }),

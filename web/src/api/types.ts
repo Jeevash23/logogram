@@ -715,7 +715,7 @@ export type ScopeSpec =
   | { kind: "heads"; position: PositionSpec }
   | { kind: "layer_position"; site: StreamKind; positions: "each" | "labels" }
   | { kind: "layer_components"; components: StreamKind[]; position: PositionSpec }
-  | { kind: "sites"; sites: SiteSpec[] }
+  | { kind: "sites"; sites: SiteSpec[]; report_on?: number[] | null }
   /** Every feature of the spec's SAE; attribution patching keeps the top ones. With `choose_on`, a
    * seeded share of the prompts chooses them and the rest report them (both null: every prompt). */
   | { kind: "features"; position: PositionSpec; top: number; choose_on: number | null; seed: number | null }
@@ -749,6 +749,7 @@ export interface DonorGroupSpec {
  * prompts on which the model prefers the answer, a least mean clean–corrupt gap, or both. */
 export interface GateSpec {
   min_correct: number | null;
+  gap_direction?: "absolute" | "clean_higher" | "corrupt_higher";
   min_gap: number | null;
 }
 
@@ -788,7 +789,10 @@ export interface EdgeSpec {
 /** The faithfulness curve of an edge attribution run: the k strongest edges as a circuit, for each
  * k of `counts`, patching the chosen edges (`chosen`) or every edge but them (`rest`), beside edges
  * chosen at random (`draws` seeded shuffles). */
+export interface FrozenEdge { index: number; edge: EdgeSpec }
+export interface CircuitOptions { circuit: true; indices: number[]; patch: "chosen" | "rest"; draws: number; seed: number }
 export interface FaithfulnessCurveSpec {
+  frozen: FrozenEdge[] | null;
   counts: number[];
   patch: "chosen" | "rest";
   control: { seed: number; draws: number };
@@ -912,9 +916,9 @@ export type ChatTemplateSpec =
   | { kind: "user_turn"; system: string | null }
   | { kind: "assistant_prefix"; system: string | null; user: string };
 
-/** A version 5 spec: every choice that can change a number is stated. A probe has no metric. */
+/** A version 6 spec: every choice that can change a number is stated. A probe has no metric. */
 export interface Spec {
-  logogram_spec: 5;
+  logogram_spec: 7;
   name: string;
   notes: string;
   model: ModelRef;
@@ -1203,6 +1207,7 @@ export interface EdgeCurvePoint {
  * of the scope patched (with the whole graph, the source run: `source_difference` is how far its
  * metric is from the source prompt's, over prompts). */
 export interface EdgeCurve {
+  frozen_indices?: number[] | null;
   patch: "chosen" | "rest";
   counts: number[];
   dropped: number[];
@@ -1632,7 +1637,7 @@ export interface SweepPoint {
   n: number | null;
 }
 
-export type SweepVerdict = "holds" | "size" | "sign" | "unknown";
+export type SweepVerdict = "holds" | "size" | "sign" | "uncertain" | "unknown";
 
 export interface SweepSite {
   key: string;
