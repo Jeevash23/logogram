@@ -87,6 +87,7 @@ def robustness_spec(
         # The same run in another precision: what rounding changed.
         data["model"]["dtype"] = dtype
     else:
+        assert experiment is not None  # one of the two is given
         data["experiment"] = _filled(experiment, original)
     data["name"] = original.name[: NAME_MAX - len(SUFFIX)].rstrip() + SUFFIX
     variant = Spec.model_validate(data)
