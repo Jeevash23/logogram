@@ -252,7 +252,13 @@ def test_every_endpoint_matches_its_schema(app, client, tiny_backend, tmp_path, 
     body = {"task": "ioi", "name": "ioi-task", "n": 4, "seed": 2, "options": {}}
     created = client.post("/api/datasets/generate", json=body, headers=headers).json()
     assert created == {"name": "ioi-task.jsonl", "path": "datasets/ioi-task.jsonl", "n": 4,
-                       "metric": "logit_diff"}  # fmt: skip
+                       "metric": "logit_diff", "seed": 2, "left_out": 0}  # fmt: skip
+    fresh = client.post(
+        "/api/datasets/generate",
+        json={**body, "name": "ioi-fresh", "avoid": "datasets/ioi-task.jsonl"},
+        headers=headers,
+    ).json()
+    assert fresh["seed"] == 3 and fresh["n"] + fresh["left_out"] == 4
     again = client.post("/api/datasets/generate", json=body, headers=headers)
     assert again.status_code == 400 and "already exists" in again.json()["error"]
     bad = client.post(

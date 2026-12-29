@@ -514,3 +514,12 @@
   padding: 8px 3px;
   border-block: 1px solid var(--line);
 }
+
+/* The way to a second dataset, where a select would be empty. */
+.second {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}

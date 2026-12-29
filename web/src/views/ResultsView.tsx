@@ -23,6 +23,8 @@ import { downloadBlob, exportFigure } from "../lib/export";
 import { environmentChanges, environmentNote } from "../lib/environment";
 import { CircuitDialog } from "../components/CircuitDialog";
 import { rankedSites, universeText } from "../lib/circuits";
+import { freshName, generatorOf } from "../lib/freshPrompts";
+import { sameModel } from "../lib/analysis";
 import { membershipText, sweepsOf, sweepsOfRun } from "../lib/sweeps";
 import { CircuitResults } from "./CircuitResults";
 import { DASResults, ProbeResults } from "./DirectionResults";
@@ -1234,6 +1236,8 @@ function FreshPrompts({ id, spec, summary, busy, selected }: { selected?: number
   const [path, choose] = useState("");
   const [templates, requireTemplates] = useState(false);
   const [seen, setSeen] = useState("unknown");
+  /** What was generated here, said under the dataset it chose. */
+  const [made, setMade] = useState("");
   const datasets = useStore(st => st.project?.datasets);
   const graph = spec.scope.kind === "graph";
   const [joint, setJoint] = useState(graph);
@@ -1257,63 +1261,121 @@ function FreshPrompts({ id, spec, summary, busy, selected }: { selected?: number
   const same = joint && reuse;
   return <>
     <Button onClick={() => setOpen(true)} disabled={!max || busy}>{title}</Button>
-    <Dialog open={open} onOpenChange={setOpen} title={title}>
-      <div className={s.view}>
-        <p>Freeze {noun} by absolute effect in this run{kept ? ", among those ACDC kept" : ""}. Exact patching keeps the original direction, metric and gate.</p>
-        {!graph && <Checkbox checked={joint} onChange={v => { setJoint(v); setManual(null); }}>Test together, individually and against layer-matched random heads</Checkbox>}
-        <Field label={`Number of ${noun}`}>
-          <Input type="number" min={1} max={max} value={top} disabled={!!manual} onChange={ev => setTop(Number(ev.target.value))} />
-        </Field>
-        {joint && <div>
-          <Checkbox checked={manual !== null} onChange={v => setManual(v ? (selected != null && ranked.some(x => x.index === selected) ? [selected] : indices) : null)}>Choose specific {noun}</Checkbox>
-          {manual && <>
-            <Field label={`Filter listed ${noun}`}><Input value={search} onChange={ev => setSearch(ev.target.value)} /></Field>
-            <div className={r.candidates}>
-            {ranked.filter(x => x.label.toLowerCase().includes(search.trim().toLowerCase())).map(x =>
-              <Checkbox key={x.index} checked={manual.includes(x.index)} onChange={v => setManual(v ? [...manual, x.index] : manual.filter(i => i !== x.index))}>
-                {x.label} · {signed(x.effect.mean, 3)}
-              </Checkbox>)}
-            </div>
-          </>}
-        </div>}
-        <p className={s.small}>{valid ? indices.map(i => ranked.find(x => x.index === i)?.label).join(" · ") : `Choose 1 to ${max} ${noun}.`}</p>
-        {joint && <>
-          {graph && <Field label="Edges carrying source values">
-            <Select value={patch} onChange={ev => setPatch(ev.target.value as "chosen" | "rest")}>
-              <option value="chosen">Only the frozen edges</option>
-              <option value="rest">Every edge except the frozen edges</option>
-            </Select>
-          </Field>}
-          <div className={s.grid2}>
-            <Field label="Random control sets"><Input type="number" min={1} max={16} value={draws} onChange={ev => setDraws(Number(ev.target.value))}/></Field>
-            <Field label="Control seed"><Input type="number" min={0} max={4294967295} value={seed} onChange={ev => setSeed(Number(ev.target.value))}/></Field>
-          </div>
-          {graph && <p className={s.small}>The joint patch is compared with equally sized random edge sets. New gradient estimates are descriptive and cannot change the frozen set.</p>}
-          <Checkbox checked={reuse} onChange={setReuse}>Reuse discovery prompts for an exploratory check</Checkbox>
-        </>}
-        {!same && <>
-        <Field label="Confirmation dataset">
-          <Select value={path} onChange={ev => { choose(ev.target.value); setSeen("unknown"); }}>
-            <option value="">Choose another dataset</option>
-            {choices.map(d => <option key={d.path} value={d.path}>{d.name}</option>)}
-          </Select>
-        </Field>
-        <p className={s.small}>{!choices.length && "Generate or import a second dataset in Prompts. "}Reused clean or corrupt text is rejected. Template IDs come from the dataset and can miss equivalent wording.</p>
-        <Checkbox checked={templates} onChange={requireTemplates}>Require disjoint template IDs (meta.template on every pair)</Checkbox>
-        <Field label="Have you seen results on the confirmation prompts?">
-          <Select value={seen} onChange={ev => setSeen(ev.target.value)}>
-            <option value="unknown">Unknown</option>
-            <option value="no">No</option>
-            <option value="yes">Yes · exploratory follow-up</option>
-          </Select>
-        </Field>
-        </>}
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      title={title}
+      footer={<>
+        <Button onClick={() => setOpen(false)}>Cancel</Button>
         <Button variant="primary" disabled={busy || !valid || (joint && !validControls) || (!same && !choices.some(d => d.path === path))} onClick={() => {
           setOpen(false);
           void useStore.getState().startVerification(id, indices.length, same ? undefined : path, !same && templates,
             same || seen === "unknown" ? null : seen === "yes", joint ? { circuit: true, patch, draws, seed, indices } : undefined);
         }}>{joint ? "Run circuit check" : "Patch frozen heads"}</Button>
-      </div>
+      </>}
+    >
+      <p>Freeze {noun} by absolute effect in this run{kept ? ", among those ACDC kept" : ""}. Exact patching keeps the original direction, metric and gate.</p>
+      {!graph && <Checkbox checked={joint} onChange={v => { setJoint(v); setManual(null); }}>Test together, individually and against layer-matched random heads</Checkbox>}
+      <Field label={`Number of ${noun}`}>
+        <Input type="number" min={1} max={max} value={top} disabled={!!manual} onChange={ev => setTop(Number(ev.target.value))} />
+      </Field>
+      {joint && <div>
+        <Checkbox checked={manual !== null} onChange={v => setManual(v ? (selected != null && ranked.some(x => x.index === selected) ? [selected] : indices) : null)}>Choose specific {noun}</Checkbox>
+        {manual && <>
+          <Field label={`Filter listed ${noun}`}><Input value={search} onChange={ev => setSearch(ev.target.value)} /></Field>
+          <div className={r.candidates}>
+          {ranked.filter(x => x.label.toLowerCase().includes(search.trim().toLowerCase())).map(x =>
+            <Checkbox key={x.index} checked={manual.includes(x.index)} onChange={v => setManual(v ? [...manual, x.index] : manual.filter(i => i !== x.index))}>
+              {x.label} · {signed(x.effect.mean, 3)}
+            </Checkbox>)}
+          </div>
+        </>}
+      </div>}
+      <p className={s.small}>{valid ? indices.map(i => ranked.find(x => x.index === i)?.label).join(" · ") : `Choose 1 to ${max} ${noun}.`}</p>
+      {joint && <>
+        {graph && <Field label="Edges carrying source values">
+          <Select value={patch} onChange={ev => setPatch(ev.target.value as "chosen" | "rest")}>
+            <option value="chosen">Only the frozen edges</option>
+            <option value="rest">Every edge except the frozen edges</option>
+          </Select>
+        </Field>}
+        <div className={s.grid2}>
+          <Field label="Random control sets"><Input type="number" min={1} max={16} value={draws} onChange={ev => setDraws(Number(ev.target.value))}/></Field>
+          <Field label="Control seed"><Input type="number" min={0} max={4294967295} value={seed} onChange={ev => setSeed(Number(ev.target.value))}/></Field>
+        </div>
+        {graph && <p className={s.small}>The joint patch is compared with equally sized random edge sets. New gradient estimates are descriptive and cannot change the frozen set.</p>}
+        <Checkbox checked={reuse} onChange={setReuse}>Reuse discovery prompts for an exploratory check</Checkbox>
+      </>}
+      {!same && <>
+      {choices.length > 0
+        ? <Field label="Confirmation dataset">
+          <Select value={path} onChange={ev => { choose(ev.target.value); setSeen("unknown"); setMade(""); }}>
+            <option value="">Choose another dataset</option>
+            {choices.map(d => <option key={d.path} value={d.path}>{d.name}</option>)}
+          </Select>
+        </Field>
+        : <SecondDataset spec={spec} n={summary.n_prompts} onLeave={() => setOpen(false)} onMade={(made, note) => { choose(made); setSeen("unknown"); setMade(note); }} />}
+      {made && <p className={s.small} role="status">{made}</p>}
+      <p className={s.small}>Reused clean or corrupt text is rejected. Template IDs come from the dataset and can miss equivalent wording.</p>
+      <Checkbox checked={templates} onChange={requireTemplates}>Require disjoint template IDs (meta.template on every pair)</Checkbox>
+      <Field label="Have you seen results on the confirmation prompts?">
+        <Select value={seen} onChange={ev => setSeen(ev.target.value)}>
+          <option value="unknown">Unknown</option>
+          <option value="no">No</option>
+          <option value="yes">Yes · exploratory follow-up</option>
+        </Select>
+      </Field>
+      </>}
     </Dialog>
   </>;
+}
+
+/** The way to a second dataset, for a project that has only the one the run used: fresh prompts from
+ * the task that generated the first, or Prompts, to import some. */
+function SecondDataset({ spec, n, onMade, onLeave }: {
+  spec: Spec;
+  n: number;
+  onMade: (path: string, note: string) => void;
+  /** Close the dialog, to go to another view. */
+  onLeave: () => void;
+}) {
+  const [found, setFound] = useState<ReturnType<typeof generatorOf> | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const info = useStore(st => st.model.state === "ready" ? st.model.info : null);
+  const datasets = useStore(st => st.project?.datasets);
+  const file = spec.dataset.path;
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([api.tasks(), api.dataset(file, spec.tokenization.prepend_bos)]).then(
+      ([tasks, detail]) => { if (!cancelled) setFound(generatorOf(detail.records, tasks)); },
+      () => { if (!cancelled) setFound(null); },
+    );
+    return () => { cancelled = true; };
+  }, [file, spec.tokenization.prepend_bos]);
+  if (found === undefined) return <p className={s.small}>Reading the first dataset…</p>;
+  if (!found) return <div className={r.second}>
+    <p>This project has no second dataset. Import or write one in Prompts, then come back to this run.</p>
+    <Button onClick={() => { onLeave(); useStore.getState().setView("prompts"); }}>Go to Prompts</Button>
+  </div>;
+  const size = Math.max(32, n);
+  const fits = !!info && sameModel({ ...spec.model, device: info.device, dtype: info.dtype }, info);
+  const generate = async () => {
+    setBusy(true); setError(null);
+    try {
+      const out = await api.generateTask({ task: found.task.id, name: freshName(found.task, (datasets ?? []).map(d => d.name)), n: size, seed: 1, options: found.options, avoid: file });
+      await useStore.getState().refreshProject();
+      onMade(out.path, `Made ${plural(out.n, "prompt")} with seed ${out.seed} and saved them as ${out.name}.${out.left_out ? ` ${plural(out.left_out, "pair")} that repeated a text ${out.left_out === 1 ? "was" : "were"} left out.` : ""}`);
+    } catch (e) { setError((e as Error).message); setBusy(false); }
+  };
+  return <div className={r.second}>
+    <p>This project has no second dataset. The first came from the {found.task.name} task, which can make new prompts with another seed.</p>
+    {fits
+      ? <Button disabled={busy} onClick={() => void generate()}>{busy ? "Generating…" : `Generate ${size} fresh prompts`}</Button>
+      : <>
+        <p className={s.small}>Load {modelName(spec.model.id)} first, so that words it splits into several tokens are left out.</p>
+        <Button onClick={() => { onLeave(); useStore.setState({ modelDialogOpen: true }); }}>Load {modelName(spec.model.id)}</Button>
+      </>}
+    {error && <Callout tone="error">{error}</Callout>}
+  </div>;
 }

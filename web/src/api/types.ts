@@ -2247,6 +2247,10 @@ export interface DeriveRequest {
 export interface TaskDatasetCreated extends DatasetCreated {
   /** The metric that reads the new dataset's answers. */
   metric: MetricKind;
+  /** The seed its prompts were made with, which can be a later one than asked for when prompts of
+   * another dataset are avoided, and how many pairs were left out for repeating its text. */
+  seed: number;
+  left_out: number;
 }
 
 /** A prompt in the loaded model's own chat template: the whole text, where the prompt is in it

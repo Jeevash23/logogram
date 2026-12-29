@@ -290,7 +290,7 @@ export const api = {
     ),
   tasks: () => get<TaskInfo[]>("/api/tasks"),
   /** Generate a task's prompts into a new dataset; the reply names the metric that reads them. */
-  generateTask: (body: { task: string; name: string; n: number; seed: number; options: Record<string, unknown>; overwrite?: boolean }) =>
+  generateTask: (body: { task: string; name: string; n: number; seed: number; options: Record<string, unknown>; avoid?: string; overwrite?: boolean }) =>
     post<TaskDatasetCreated>("/api/datasets/generate", body),
   importDataset: (name: string, text: string, overwrite = false) =>
     post<DatasetCreated>("/api/datasets/import", { name, text, overwrite }),

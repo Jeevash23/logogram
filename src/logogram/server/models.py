@@ -561,6 +561,10 @@ class TaskOut(_Out):
 class TaskDatasetCreated(DatasetCreated):
     # The metric that reads the dataset's answers.
     metric: str
+    # The seed the prompts were made with, and how many were left out for repeating the text of the
+    # dataset to avoid.
+    seed: int
+    left_out: int
 
 
 class TokenRow(_Out):

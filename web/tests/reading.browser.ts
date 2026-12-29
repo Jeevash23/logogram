@@ -92,3 +92,31 @@ test("what else a run offers is in one menu", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Show the spec" }).click();
   await expect(page.getByLabel("Spec JSON")).toContainText("Without BOS");
 });
+
+test("a finding is tested on fresh prompts from a project with one dataset", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/?token=browser-test-token");
+  const headers = { origin: new URL(page.url()).origin };
+  const state = await (await page.request.get("/api/state")).json();
+  const created = await page.request.post("/api/projects", { data: { name: `Fresh prompts ${Date.now()}`, parent: state.projects_parent }, headers });
+  expect(created.ok()).toBe(true);
+  try {
+    await expect(page.getByText("No prompts yet.", { exact: false })).toBeVisible();
+    await page.getByRole("button", { name: "Generate 32 prompts", exact: true }).click();
+    await expect(page.getByRole("table")).toContainText("When");
+    await page.getByRole("button", { name: "Configure", exact: true }).click();
+    await page.getByRole("region", { name: "Ready to run" }).getByRole("button", { name: "Run", exact: true }).click();
+    await page.getByRole("button", { name: "Test on fresh prompts" }).click({ timeout: 60_000 });
+    const dialog = page.getByRole("dialog", { name: "Test on fresh prompts" });
+    await expect(dialog.getByRole("button", { name: "Patch frozen heads" })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeInViewport();
+    await dialog.getByRole("button", { name: "Generate 32 fresh prompts" }).click();
+    await expect(dialog.getByRole("status")).toHaveText(/^Made \d+ prompts with seed 1 and saved them as ioi-fresh\.jsonl\./);
+    await expect(dialog.getByLabel("Confirmation dataset")).toHaveValue("datasets/ioi-fresh.jsonl");
+    await expect(dialog.getByLabel("Have you seen results on the confirmation prompts?")).toHaveValue("unknown");
+    await dialog.getByRole("button", { name: "Patch frozen heads" }).click();
+    await expect(page.getByRole("contentinfo")).toContainText("fresh prompts” finished.", { timeout: 60_000 });
+  } finally {
+    await page.request.post("/api/projects/open", { data: { path: state.project.path }, headers });
+  }
+});

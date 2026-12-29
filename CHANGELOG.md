@@ -12,8 +12,9 @@ runs that can be packed up and passed on. Specs are version 7.
 - **Test frozen heads on new prompts.** A finished head sweep can freeze its strongest heads and
   patch them on another dataset, from Results, with `logogram verify --dataset`, or in Python.
   Prompt text used in the first run is refused. You can also require different template IDs, and
-  record whether you had already seen results on the new prompts. The IOI guide has a worked
-  example.
+  record whether you had already seen results on the new prompts. A project with one generated
+  dataset can make the second from the same dialog, with another seed and no repeated text. The
+  IOI guide has a worked example.
 - **Test a frozen circuit.** The heads or edges you choose are patched together and compared with
   random sets of the same size. Use the same prompts for a first look, or new ones. The report
   says when frozen edges have no path from the embeddings to the logits.

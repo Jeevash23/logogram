@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import random
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, TypeVar
 
@@ -46,6 +46,8 @@ from logogram.ioi import IOIError, default_template_ids, generate_ioi
 from logogram.spec import SEED_MAX
 
 MAX_PROMPTS = 100_000
+# How many seeds generate_fresh tries before keeping the one that repeats the least.
+_FRESH_SEEDS = 8
 
 SingleToken = Callable[[str], bool]
 TokenCount = Callable[[str], int]
@@ -1081,3 +1083,54 @@ def generate_task(
         raise TaskError(f"Choose a seed from 0 to {SEED_MAX - 1:,}.")
     checked = _check_options(task, options)
     return task.generate(n, seed, checked, single_token, token_count)
+
+
+@dataclass(frozen=True)
+class FreshPrompts:
+    """Prompts none of whose text is in another dataset: the ``seed`` they were made with, and how
+    many pairs of the ones it made were left out for reusing text."""
+
+    records: list[PromptRecord]
+    seed: int
+    left_out: int
+
+
+def generate_fresh(
+    task_id: str,
+    n: int,
+    seed: int,
+    options: Mapping[str, Any] | None = None,
+    *,
+    known: Collection[str],
+    single_token: SingleToken | None = None,
+    token_count: TokenCount | None = None,
+) -> FreshPrompts:
+    """Generate up to ``n`` prompt pairs whose clean and corrupt texts aren't in ``known``, the
+    texts of a dataset made earlier.
+
+    Pairs that reuse a text are left out, so there can be fewer than ``n``. The dataset doesn't
+    record the seed it was made with, and the same seed would make the same pairs: when ``seed``
+    leaves fewer than half of them, the seeds after it are tried, and the one that leaves the most
+    is kept.
+    """
+    best: FreshPrompts | None = None
+    for candidate in range(seed, min(seed + _FRESH_SEEDS, SEED_MAX)):
+        made = generate_task(
+            task_id, n, candidate, options, single_token=single_token, token_count=token_count
+        )
+        pairs = {
+            (r.clean, r.corrupt): r
+            for r in reversed(made)
+            if r.clean not in known and r.corrupt not in known
+        }
+        kept = list(reversed(pairs.values()))
+        if best is None or len(kept) > len(best.records):
+            best = FreshPrompts(kept, candidate, len(made) - len(kept))
+        if 2 * len(kept) >= n:
+            break
+    if best is None or len(best.records) < 2:
+        raise TaskError(
+            "This task makes too few prompts that aren't in the first dataset. "
+            "Import other prompts in Prompts."
+        )
+    return best

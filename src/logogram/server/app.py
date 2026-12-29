@@ -282,6 +282,9 @@ class TaskRequest(BaseModel):
     n: int = Field(ge=1, le=100_000)
     seed: int = Field(ge=0, lt=2**32)
     options: dict[str, Any] = {}
+    # A dataset whose clean and corrupt texts the new one must not repeat: the prompts a finding
+    # was made on, when these are to test it.
+    avoid: str | None = Field(default=None, max_length=1024)
     overwrite: bool = False
 
 
@@ -1363,7 +1366,7 @@ def create_app(
 
     @app.post("/api/datasets/generate", response_model=M.TaskDatasetCreated)
     def generate_dataset(body: TaskRequest) -> dict[str, Any]:
-        from logogram.tasks import generate_task, get_task
+        from logogram.tasks import generate_fresh, generate_task, get_task
 
         project = state.require_project()
         backend = state.backend
@@ -1380,11 +1383,26 @@ def create_app(
 
             single, count = single_token, token_count
 
-        records = generate_task(
-            body.task, body.n, body.seed, body.options, single_token=single, token_count=count
-        )
+        seed, left_out = body.seed, 0
+        if body.avoid is None:
+            records = generate_task(
+                body.task, body.n, seed, body.options, single_token=single, token_count=count
+            )
+        else:
+            known = {text for r in _records(body.avoid) for text in (r.clean, r.corrupt)}
+            fresh = generate_fresh(
+                body.task,
+                body.n,
+                seed,
+                body.options,
+                known=known,
+                single_token=single,
+                token_count=count,
+            )
+            records, seed, left_out = fresh.records, fresh.seed, fresh.left_out
         created = _write_new(_new_dataset_path(project, body.name), records, body.overwrite)
-        return {**created, "metric": get_task(body.task).recommended_metric(body.options)}
+        metric = get_task(body.task).recommended_metric(body.options)
+        return {**created, "metric": metric, "seed": seed, "left_out": left_out}
 
     @app.post("/api/datasets/import", response_model=M.DatasetCreated)
     def import_dataset(body: ImportRequest) -> dict[str, Any]:
