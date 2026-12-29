@@ -197,7 +197,7 @@ function AcdcOverview({
         {source} run (0) to the {receiver} run with every edge (1) that it keeps. Each edge&rsquo;s value is the change its removal
         made when it was tested.{" "}
         {listed < acdc.n_edges
-          ? `The circuit's edges and the strongest removed, ${count(listed)} in all, are listed here; Export has every edge as a CSV, with whether it was kept.`
+          ? `The circuit's edges and the strongest removed, ${count(listed)} in all, are listed here. More → Export every edge (CSV) has them all, with whether each was kept.`
           : "Every edge is listed here."}
       </p>
       <details className={x.more}>
@@ -222,7 +222,7 @@ function EdgeOverview({ edges, listed }: { edges: EdgeRun; listed: number }) {
         {count(edges.n_edges)} edges estimated, from {count(edges.n_senders)} senders into {count(edges.n_receivers)} inputs
         {edges.method === "integrated_gradients" ? `, with integrated gradients over ${edges.steps} steps` : ", from one gradient each"}.{" "}
         {listed < edges.n_edges
-          ? `${edges.curve?.frozen_indices ? "The frozen set and other high-ranked edges" : "The strongest edges"} are listed here (${count(listed)} total). Export has every edge as a CSV, and edges.parquet in the run's folder holds them all.`
+          ? `${edges.curve?.frozen_indices ? "The frozen set and other high-ranked edges" : "The strongest edges"} are listed here (${count(listed)} total). More → Export every edge (CSV) has them all, and so does edges.parquet in the run's folder.`
           : "Every edge is listed here."}
       </p>
       <details className={x.more}>
