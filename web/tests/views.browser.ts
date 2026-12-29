@@ -109,3 +109,60 @@ test("a direct attribution is drawn against patching, one dot per head", async (
     await page.request.delete(`/api/runs/${id}`, { headers: await asked(page) });
   }
 });
+
+test("the strongest heads' attention is read at the prompts' labels, from the last token or a labelled one", async ({ page }) => {
+  await openResults(page);
+  const section = page.getByRole("region", { name: "What the strongest heads read" });
+  const table = section.getByRole("table");
+  await expect(table).toBeVisible();
+  await expect(table.getByRole("columnheader")).toHaveText([/^Head$/, /^Normalized effect$/, /^First token/, "IO", "S1", "S2", "end", "Elsewhere"]);
+  await expect(section.getByText("5 prompts, mean and 95% CI")).toBeVisible();
+  await expectAccessible(page, "What the strongest heads read");
+  // A row's attention is all of the head's: the columns add up to one, to their rounding.
+  const row = table.getByRole("row").nth(1);
+  const cells = (await row.getByRole("cell").allInnerTexts()).slice(1).map((t) => Number(t.split("\n")[0]));
+  const end = cells[4];
+  expect(Math.abs(cells.reduce((a, b) => a + b, 0) - 1)).toBeLessThan(0.05);
+  expect(end).toBeGreaterThanOrEqual(0);
+  // From S2 the last token comes later, so no head can read it.
+  await section.getByLabel("From").selectOption("S2");
+  await expect(row.getByRole("cell").nth(5)).toHaveText("later");
+  // A head is chosen from its row.
+  const name = await row.getByRole("button").innerText();
+  await row.getByRole("button").click();
+  await expect(page.getByRole("complementary", { name: "Inspector" }).getByRole("heading", { level: 2 })).toHaveText(name);
+});
+
+test("reading the heads says what it needs: the model, and labelled positions", async ({ page }) => {
+  await page.route(/\/api\/state$/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), model: { state: "none" } } });
+  });
+  await openResults(page);
+  const section = page.getByRole("region", { name: "What the strongest heads read" });
+  await expect(section.getByText("A run doesn’t keep attention. Load its model to read it from the prompts.")).toBeVisible();
+  await expect(section.getByRole("button", { name: "Load a model" })).toBeVisible();
+  await page.unroute(/\/api\/state$/);
+  await page.route(/\/api\/heads\/reads$/, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const kept = data.columns.map((c: { label: boolean }) => !c.label);
+    await route.fulfill({ response, json: { ...data, columns: data.columns.filter((_: unknown, i: number) => kept[i]), cells: data.cells.map((r: unknown[]) => r.filter((_, i) => kept[i])) } });
+  });
+  await page.reload();
+  await expect(section.getByText("These prompts have no labelled positions to read the heads at.", { exact: false })).toBeVisible();
+});
+
+test("layer predictions are drawn as a logit difference, or as probabilities", async ({ page }) => {
+  await page.goto("/?token=browser-test-token");
+  await page.getByRole("button", { name: "Layer predictions", exact: true }).click();
+  await page.getByRole("button", { name: "Measure predictions", exact: true }).click();
+  const difference = page.getByRole("img", { name: /^Logit difference between answer and distractor by layer/ });
+  await expect(difference).toBeVisible();
+  await expect(page.getByText(/, in logits\. Above zero the layer favors /)).toBeVisible();
+  const chart = page.getByRole("radiogroup", { name: "What the chart shows" }).or(page.getByRole("group", { name: "What the chart shows" }));
+  await chart.getByText("Probability", { exact: true }).click();
+  await expect(page.getByRole("img", { name: /^Projected answer and distractor probability by layer/ })).toBeVisible();
+  await expect(page.getByText(/^Distractor · /).first()).toBeVisible();
+  await expectAccessible(page, "Layer predictions");
+});

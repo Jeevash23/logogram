@@ -30,6 +30,7 @@ import type {
   EdgeVerification,
   DirectAgainstTotal,
   EffectsByPrompt,
+  HeadReads,
   Environment,
   EstimateResponse,
   ExampleInfo,
@@ -334,6 +335,8 @@ export const api = {
 
   baseline: (dataset: string, options: AnalysisOptions, metric: MetricSpec) =>
     post<BaselineReport>("/api/baseline", { dataset, metric, ...options }),
+  headReads: (body: { dataset: string; heads: [number, number][]; query: string; which: "clean" | "corrupt"; statistics: Spec["statistics"] } & AnalysisOptions) =>
+    post<HeadReads>("/api/heads/reads", body),
   attention: (body: {
     dataset: string;
     index: number;

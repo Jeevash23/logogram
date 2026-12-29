@@ -43,6 +43,9 @@ runs that can be packed up and passed on. Specs are version 7.
 - **The strongest effects, prompt by prompt.** Under its map, Results shows the 12 strongest sites
   against every prompt, in groups by a field of the prompts' `meta` or in order of the clean minus
   corrupt gap. Each group has its mean and interval. The groups are descriptive.
+- **What the strongest heads read.** For a sweep of heads, Results shows the mean attention of the ten
+  strongest from the last token, or from a labelled one, to the first token and each labelled
+  position, with intervals. Each prompt is read at its own labels, whatever its length.
 - **Direct against total effect.** Compare runs draws a direct attribution of every head against a
   patching or ablation run of every head on the same prompts, one dot per head. It used to refuse
   the pair, or to subtract one measure from the other.
@@ -69,6 +72,8 @@ runs that can be packed up and passed on. Specs are version 7.
   loaded.
 - The plot of the strongest effects has an axis with numbers and the measure's name. Layer
   predictions have round ticks, and give the batch by its size with its prompts on request.
+- The chart of layer predictions shows the logit difference, with zero marked. The two probabilities
+  are the second choice.
 - Measuring layer predictions no longer changes the experiment being set up. A button adds the
   diagnostic to it.
 - Features changes prompt on its own page and lists every feature that fires on a token on request.

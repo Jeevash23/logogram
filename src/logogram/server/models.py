@@ -669,6 +669,30 @@ class AttentionData(_Out):
     length: int
 
 
+class HeadReadsColumn(_Out):
+    # "first", a label of the prompts, or "elsewhere".
+    key: str
+    label: bool
+    # The prompts it is averaged over.
+    n: int
+
+
+class HeadReads(_Out):
+    """What some heads read from one token, averaged over prompts (logogram.analysis.head_reads)."""
+
+    which: Literal["clean", "corrupt"]
+    query: str
+    heads: list[dict[str, int]]
+    columns: list[HeadReadsColumn]
+    # A row per head and a cell per column: the mean attention and its interval, or None where the
+    # column's token always comes after the one the heads read from.
+    cells: list[list[dict[str, float | None] | None]]
+    first_token: str | None
+    n: int
+    n_total: int
+    ci: float
+
+
 class HeadKindScores(_Out):
     description: str
     # [layer][head]: the mean over sequences and its bootstrap interval.

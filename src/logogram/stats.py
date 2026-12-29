@@ -14,6 +14,7 @@ the run's confidence level), Benjamini–Hochberg q-values and Holm-adjusted p-v
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -474,6 +475,21 @@ def paired_difference(
     boot = resample_means(diff, _weights(counts))
     lo, hi = _quantiles(boot, ci)
     return diff.mean(axis=1), lo, hi
+
+
+def subset_counts(metas: Sequence[Mapping[str, Any]], statistics: Any) -> np.ndarray | None:
+    """The resamples of some of a run's prompts, given by their meta, under the run's
+    ``statistics`` (a :class:`logogram.spec.Statistics`): over the prompts, or over their clusters.
+    None where nothing is left to resample (one prompt, or one cluster), and for a run that
+    resamples two crossed fields, since a subset holds few pairs of their values."""
+    if statistics.cross is not None or len(metas) < 2:
+        return None
+    if statistics.cluster is None:
+        return resample_counts(len(metas), statistics.bootstrap, statistics.seed)
+    clusters = [str(m.get(statistics.cluster)) for m in metas]
+    if len(set(clusters)) < 2:
+        return None
+    return cluster_counts(clusters, statistics.bootstrap, statistics.seed)
 
 
 def mean_interval(

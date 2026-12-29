@@ -116,6 +116,12 @@ circuit. Open the GPT-2 examples to investigate a trained model.
   group's mean, interval and clean minus corrupt gap. It can also order them by that gap or by their
   number. Group means are read after the fact, so they describe these prompts and test nothing.
   Choosing a cell opens that site and that prompt.
+  For a sweep of heads, **What the strongest heads read** gives the mean attention of the ten
+  strongest from the last token to the first token and to each position labelled in the prompts,
+  with intervals, beside each head's effect. **From** reads them from a labelled token instead, for
+  a head that acts before the end of the prompt. Each prompt is read at its own labels, so prompts
+  of different lengths are averaged together. A run doesn't keep attention, so this needs its model
+  loaded. Attention shows where a head reads, not what that changes.
 * **Compare runs** puts two runs side by side, or their difference, with paired differences
   prompt by prompt where they measured the same prompts (see
   [compare two runs](guides/compare-runs.md)). A direct attribution beside patching or ablation is

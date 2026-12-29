@@ -79,6 +79,7 @@ from logogram.spec import (
     PredictionSettings,
     Scope,
     Spec,
+    Statistics,
     invalid_text,
     read_chat_template,
     reads_continuations,
@@ -403,6 +404,17 @@ class AttentionRequest(AnalysisRequest):
     layer: int
     head: int
     which: Literal["clean", "corrupt"] = "clean"
+
+
+class HeadReadsRequest(AnalysisRequest):
+    """What some heads read from one token, averaged over the prompts, with a run's statistics."""
+
+    dataset: str
+    heads: list[tuple[int, int]] = Field(min_length=1, max_length=64)
+    # The last token, or a label of the prompts.
+    query: str = "last"
+    which: Literal["clean", "corrupt"] = "clean"
+    statistics: Statistics
 
 
 class HeadKindsRequest(AnalysisRequest):
@@ -1752,6 +1764,26 @@ def create_app(
                 index=body.index,
                 layer=body.layer,
                 head=body.head,
+                which=body.which,
+                prepend_bos=body.prepend_bos,
+                batch_size=body.batch_size,
+                chat_template=body.chat_template,
+            )
+
+    @app.post("/api/heads/reads", response_model=M.HeadReads)
+    @releases_memory
+    def head_reads(body: HeadReadsRequest) -> dict[str, Any]:
+        from logogram.analysis import head_reads as reads
+
+        backend = _analysis_backend(body)
+        records = _records(body.dataset, body.limit, body.dataset_sha256)
+        with backend.lock:
+            return reads(
+                backend,
+                records,
+                heads=body.heads,
+                statistics=body.statistics,
+                query=body.query,
                 which=body.which,
                 prepend_bos=body.prepend_bos,
                 batch_size=body.batch_size,

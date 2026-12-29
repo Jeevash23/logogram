@@ -183,3 +183,67 @@ def test_direct_and_total_effects_pair_each_head_of_both_runs(tiny_backend, proj
     )
     with pytest.raises(CompareError, match="different prompts"):
         direct_against_total(project, direct, other)
+
+
+# -- what the strongest heads read -------------------------------------------------------------------
+
+
+def _statistics(**overrides):
+    from logogram.spec import Statistics
+
+    given = {"bootstrap": 200, "ci": 0.9, "seed": 0, "cluster": None, "cross": None}
+    return Statistics.model_validate(given | overrides)
+
+
+def test_head_reads_average_each_prompts_own_labelled_tokens(tiny_backend, project):
+    """Prompts of different lengths, whose labels stand at different tokens, against the attention
+    view's own pattern of each prompt."""
+    from logogram.analysis import attention_report, head_reads
+    from logogram.datasets import load_dataset
+
+    records = load_dataset(project.datasets_dir / "mixed.jsonl")
+    heads = [(1, 2), (0, 0)]
+    out = head_reads(tiny_backend, records, heads=heads, statistics=_statistics(), batch_size=5)
+    keys = [c["key"] for c in out["columns"]]
+    assert keys[0] == "first" and keys[-1] == "elsewhere" and {"IO", "S1", "S2"} <= set(keys)
+    assert out["n"] == out["n_total"] == 12 and all(c["n"] == 12 for c in out["columns"])
+    lengths = set()
+    for h, (layer, head) in enumerate(heads):
+        rows = []
+        for i in range(12):
+            one = attention_report(tiny_backend, records, index=i, layer=layer, head=head)
+            lengths.add(one["length"])
+            last = one["pattern"][-1]
+            read = {k: last[pos] for k, pos in one["labels"].items()}
+            other = sum(v for j, v in enumerate(last) if j not in {0, *one["labels"].values()})
+            rows.append({"first": last[0], **read, "elsewhere": other})
+        for k, key in enumerate(keys):
+            cell = out["cells"][h][k]
+            assert cell["mean"] == pytest.approx(np.mean([r[key] for r in rows]), abs=1e-6)
+            assert cell["lo"] <= cell["mean"] <= cell["hi"]
+    assert len(lengths) > 1  # one average over prompts of several lengths
+
+
+def test_head_reads_from_a_label_leaves_out_later_tokens(tiny_backend, project):
+    from logogram.analysis import attention_report, head_reads
+    from logogram.datasets import load_dataset
+
+    records = load_dataset(project.datasets_dir / "ioi.jsonl")
+    # The first prompt has no labels, so it has no token to read from.
+    records[0] = records[0].model_copy(update={"positions": None})
+    out = head_reads(
+        tiny_backend, records, heads=[(1, 0)], statistics=_statistics(), query="S2", which="corrupt"
+    )
+    keys = [c["key"] for c in out["columns"]]
+    n = {c["key"]: c["n"] for c in out["columns"]}
+    assert out["n"] == 11 and n["first"] == n["S1"] == n["S2"] == 11
+    assert n["end"] == 0 and out["cells"][0][keys.index("end")] is None
+    values = []
+    for i in range(1, 12):
+        one = attention_report(tiny_backend, records, index=i, layer=1, head=0, which="corrupt")
+        values.append(one["pattern"][one["labels"]["S2"]][one["labels"]["S1"]])
+    assert out["cells"][0][keys.index("S1")]["mean"] == pytest.approx(np.mean(values), abs=1e-6)
+    with pytest.raises(ValueError, match="No prompt has a position labelled 'verb'"):
+        head_reads(tiny_backend, records, heads=[(1, 0)], statistics=_statistics(), query="verb")
+    with pytest.raises(ValueError, match="L9 H0 doesn't exist"):
+        head_reads(tiny_backend, records, heads=[(9, 0)], statistics=_statistics())

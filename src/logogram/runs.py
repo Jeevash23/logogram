@@ -13,7 +13,7 @@ from logogram.project import Project
 from logogram.results import read_site_rows
 from logogram.schema import CONTINUATIONS_FILE, ContinuationsFile
 from logogram.spec import Spec
-from logogram.stats import cluster_counts, mean_interval, resample_counts
+from logogram.stats import mean_interval, subset_counts
 
 
 class RunNotReady(ValueError):
@@ -221,15 +221,7 @@ def _groups(
         members = [i for i, v in enumerate(each) if v == name]
         part = values[:, members]
         lo = hi = np.full(len(part), np.nan)
-        counts = None
-        if stats.cross is not None:
-            pass
-        elif stats.cluster is not None:
-            clusters = [str((records[i].meta or {}).get(stats.cluster)) for i in members]
-            if len(set(clusters)) > 1:  # one cluster leaves nothing to resample
-                counts = cluster_counts(clusters, stats.bootstrap, stats.seed)
-        elif len(members) > 1:
-            counts = resample_counts(len(members), stats.bootstrap, stats.seed)
+        counts = subset_counts([records[i].meta or {} for i in members], stats)
         if counts is not None:
             lo, hi = mean_interval(part, counts, stats.ci)
         means = part.mean(axis=1)

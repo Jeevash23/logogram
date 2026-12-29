@@ -32,6 +32,7 @@ import { DASResults, ProbeResults } from "./DirectionResults";
 import { EdgeResults } from "./EdgeResults";
 import { Continuations } from "./Continuations";
 import { FlagMark, Forest } from "./Forest";
+import { HeadReadsTable } from "./HeadReads";
 import { NeuronResults } from "./NeuronResults";
 import { PromptEffects } from "./PromptEffects";
 import s from "./views.module.css";
@@ -600,6 +601,7 @@ export function ResultsView() {
       {run.id && layout && summary && PROMPTED.has(layout.kind) && !summary.features && (
         <PromptEffects key={run.id} runId={run.id} value={metric} effectLabel={metric === "effect" ? words.effect : words.delta} short={measured.short} theme={theme} ciLevel={run.ciLevel} unit={scaleMode === "unit"} />
       )}
+      {run.id && spec && summary && layout?.kind === "heads" && !accuracy && <HeadReadsTable key={`${run.id} heads`} results={resultList} dataset={spec.dataset.path} n={summary.n_prompts} statistics={spec.statistics} effectLabel={words.effect} />}
       {summary?.steering?.feature && <SteeredFeature feature={summary.steering.feature} trained={summary.steering.train.length} />}
       {run.detail?.continuations && <Continuations data={run.detail.continuations} selectedRow={selectedSite?.row ?? null} />}
       {summary && <Corrections summary={summary} />}

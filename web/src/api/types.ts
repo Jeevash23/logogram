@@ -2088,6 +2088,22 @@ export interface HeadKindsReport {
   top: Record<HeadKindName, TopHead[]>;
 }
 
+/** What some heads read from one token, averaged over prompts (logogram.analysis.head_reads). */
+export interface HeadReads {
+  which: Side;
+  /** "last", or a label of the prompts. */
+  query: string;
+  heads: { layer: number; head: number }[];
+  /** "first", the prompts' labels and "elsewhere", with the prompts each is averaged over. */
+  columns: { key: string; label: boolean; n: number }[];
+  /** A row per head and a cell per column: null where the column's token always comes later. */
+  cells: ({ mean: number | null; lo: number | null; hi: number | null } | null)[][];
+  first_token: string | null;
+  n: number;
+  n_total: number;
+  ci: number;
+}
+
 export interface AttentionData {
   layer: number;
   head: number;
