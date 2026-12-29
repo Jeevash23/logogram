@@ -468,8 +468,8 @@ export const api = {
   trainLens: (spec: LensTrainingSpec) => post<Job>("/api/lenses/train", { spec }),
   unloadSae: () => post<SAEStatus>("/api/sae/unload"),
   saeFit: (dataset: string, options: Partial<AnalysisOptions>) => post<SAEFit>("/api/sae/fit", { dataset, ...options }),
-  saeTokens: (dataset: string, index: number, which: "clean" | "corrupt", options: Partial<AnalysisOptions>) =>
-    post<TokenFeatures>("/api/sae/tokens", { dataset, index, which, ...options }),
+  saeTokens: (dataset: string, index: number, which: "clean" | "corrupt", options: Partial<AnalysisOptions>, top_k?: number) =>
+    post<TokenFeatures>("/api/sae/tokens", { dataset, index, which, ...options, ...(top_k ? { top_k } : {}) }),
   saeFeature: (dataset: string, index: number, which: "clean" | "corrupt", feature: number, options: Partial<AnalysisOptions>) =>
     post<FeatureReport>("/api/sae/feature", { dataset, index, which, feature, ...options }),
   /** The tokens a feature promotes and suppresses directly, read at one token of one prompt: the

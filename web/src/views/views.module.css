@@ -180,7 +180,7 @@
 
 .datasetButton {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   height: 28px;
   padding: 0 10px;

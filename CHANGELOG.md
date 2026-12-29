@@ -61,6 +61,10 @@ runs that can be packed up and passed on. Specs are version 7.
   loaded.
 - The plot of the strongest effects has an axis with numbers and the measure's name. Layer
   predictions have round ticks, and give the batch by its size with its prompts on request.
+- Measuring layer predictions no longer changes the experiment being set up. A button adds the
+  diagnostic to it.
+- Features changes prompt on its own page and lists every feature that fires on a token on request.
+- The system check has its way on, to the projects or back to the project, beside its title.
 - The prompt counter reads "Prompt 20 · 32 prompts". The number is the prompt's index in its
   dataset, counted from 0, as in specs, exports and every other view.
 - The README is shorter. What it held is now in the [handbook](docs/handbook.md).
@@ -69,7 +73,10 @@ runs that can be packed up and passed on. Specs are version 7.
 ### Fixed
 
 - A baseline checked in Configure stays checked once a run opens its own copy of the prompts. The
-  four-step guide is hidden while a run is going.
+  four-step guide is hidden while a run is going and on the view its step is done in, and the dot
+  of the current step shows.
+- The end labels of dot charts are no longer cut off, where −0.2 could read as 0.2.
+- The spec's JSON scrolls with the keyboard.
 - Compare says when two runs cover the same components at different positions, where it said they
   share no sites. Each side is labelled with its own measure.
 - Offline, a cached model whose files are links to a drive that isn't plugged in says so, where it

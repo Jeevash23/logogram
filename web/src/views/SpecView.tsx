@@ -16,7 +16,7 @@ function JsonBlock({ value }: { value: unknown }) {
   const text = JSON.stringify(value, null, 2);
   const lines = text.split("\n");
   return (
-    <pre className={v.json} aria-label="Spec JSON">
+    <pre className={v.json} tabIndex={0} aria-label="Spec JSON">
       {lines.map((line, i) => {
         const m = line.match(/^(\s*)("(?:[^"\\]|\\.)*")(:\s?)(.*)$/);
         let content: ReactNode = line;

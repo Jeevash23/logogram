@@ -7,7 +7,7 @@ import type { CatalogueSAE, FeatureReport, SAEInfo, TokenFeatures, TrainedSAE } 
 import { FeatureWrites } from "../components/FeatureWrites";
 import { Button, Callout, Empty, Field, Input, Progress, Segmented, Select, Spinner, useRadioGroup } from "../components/ui";
 import { inkScale, textOn } from "../lib/color";
-import { bytes, count, num, pct, signed, visibleToken } from "../lib/format";
+import { bytes, count, num, pct, promptLabel, signed, visibleToken } from "../lib/format";
 import { modelName, useAnalysisContext } from "../lib/hooks";
 import { KIND_NAMES } from "../lib/sites";
 import { saeName, saeRefOf, steerSiteOf } from "../lib/spec";
@@ -38,7 +38,9 @@ function siteOf(info: SAEInfo): string {
   }
 }
 
-/** Below this, an SAE describes too little of the activations for its features to mean much. */
+/** How many of a token's features are listed until the rest are asked for, and the most listed then. */
+const LISTED = 5;
+const LISTED_MOST = 256;
 
 export function FeaturesView() {
   const model = useStore((st) => st.model);
@@ -296,13 +298,25 @@ function TokenPanel({ info, selected, onFeature }: { info: SAEInfo; selected: nu
   const [which, setWhich] = useState<"clean" | "corrupt">("clean");
   const [data, setData] = useState<TokenFeatures | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const setIndex = useStore((st) => st.setPromptIndex);
+  /** The token whose features are all listed, and the list, once it has arrived. */
+  const [opened, setOpened] = useState<{ position: number; features: TokenFeatures["features"][number] | null } | null>(null);
   const seq = useRef(0);
+  const open = (position: number) => {
+    const mine = seq.current;
+    setOpened({ position, features: null });
+    api.saeTokens(dataset as string, index, which, context.options, Math.min(LISTED_MOST, data?.active[position] ?? LISTED)).then(
+      (d) => mine === seq.current && setOpened((now) => (now?.position === position ? { position, features: d.features[position] } : now)),
+      (e: Error) => mine === seq.current && setError(e.message),
+    );
+  };
 
   useEffect(() => {
     if (!dataset) return;
     const mine = ++seq.current;
     setData(null);
     setError(null);
+    setOpened(null);
     api.saeTokens(dataset, index, which, context.options).then(
       (d) => mine === seq.current && setData(d),
       (e: Error) => mine === seq.current && setError(e.message),
@@ -312,7 +326,11 @@ function TokenPanel({ info, selected, onFeature }: { info: SAEInfo; selected: nu
   return (
     <section className={f.panel} aria-label="Features on each token">
       <div className={f.panelHead}>
-        <span className={s.panelTitle}>Prompt {index}, token by token</span>
+        <div className={f.prompt}>
+          <Button size="small" variant="ghost" icon="chevronLeft" aria-label="Previous prompt" disabled={index === 0} onClick={() => setIndex(index - 1)} />
+          <span className={s.panelTitle}>{promptLabel(index, context.n)}</span>
+          <Button size="small" variant="ghost" icon="chevronRight" aria-label="Next prompt" disabled={index >= context.n - 1} onClick={() => setIndex(index + 1)} />
+        </div>
         <Segmented label="Prompt" value={which} onChange={setWhich} options={[{ value: "clean", label: "Clean" }, { value: "corrupt", label: "Corrupt" }]} />
       </div>
       <p className={s.small}>Choose a token to patch features at its position; choose a feature to read it.</p>
@@ -332,13 +350,21 @@ function TokenPanel({ info, selected, onFeature }: { info: SAEInfo; selected: nu
                 ) : !data.features[p]?.length ? (
                   <span className={s.faint}>no feature fires</span>
                 ) : (
-                  data.features[p].slice(0, 5).map((x) => (
+                  (opened?.position === p && opened.features ? opened.features : data.features[p].slice(0, LISTED)).map((x) => (
                     <button key={x.feature} type="button" className={f.chip} aria-pressed={selected === x.feature} onClick={() => onFeature(x.feature)}>
                       F{x.feature} <span className={f.value}>{num(x.activation, 1)}</span>
                     </button>
                   ))
                 )}
-                {p >= data.first_real_token && data.active[p] > 5 && <span className={s.faint}>+{data.active[p] - 5}</span>}
+                {p >= data.first_real_token && data.active[p] > LISTED && (opened?.position === p && opened.features ? (
+                  <button type="button" className={f.more} aria-expanded="true" onClick={() => setOpened(null)}>
+                    {data.active[p] > opened.features.length ? `the strongest ${opened.features.length} of ${data.active[p]} · ` : ""}show {LISTED}
+                  </button>
+                ) : (
+                  <button type="button" className={f.more} aria-expanded="false" aria-label={`Show ${data.active[p] - LISTED} more features of token ${p}`} onClick={() => open(p)}>
+                    +{data.active[p] - LISTED}
+                  </button>
+                ))}
               </span>
             </li>
           ))}

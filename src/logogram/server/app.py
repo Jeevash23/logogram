@@ -491,7 +491,7 @@ class SAEAnalysisRequest(AnalysisRequest):
 class TokenFeaturesRequest(SAEAnalysisRequest):
     index: int = Field(default=0, ge=0)
     which: Literal["clean", "corrupt"] = "clean"
-    top_k: int = Field(default=8, ge=1, le=32)
+    top_k: int = Field(default=8, ge=1, le=256)
 
 
 class FeatureRequest(SAEAnalysisRequest):
