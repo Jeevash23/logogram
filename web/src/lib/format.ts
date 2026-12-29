@@ -112,6 +112,13 @@ export function shortRevision(rev: string | null | undefined): string {
   return rev ? rev.slice(0, 7) : "latest";
 }
 
+/** A prompt by its index in its dataset, counted from 0 as in specs and exports, with the number of
+ * prompts beside it: "Prompt 20 · 32 prompts". Every counter uses this, so one prompt never has two
+ * numbers on a screen. */
+export function promptLabel(index: number, n: number): string {
+  return `Prompt ${index} · ${plural(n, "prompt")}`;
+}
+
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${count(n)} ${n === 1 ? one : many}`;
 }

@@ -44,8 +44,8 @@ From a writable copy of the IOI example with its pinned model cached, run
 
 ```bash
 spec=experiments/ioi-head-patching/spec.json
-logogram cross-layer "$spec" --prompt 1 --active 2 --output graph.json --save-weights graph.safetensors
-logogram cross-layer "$spec" --prompt 1 --active 2 --weights graph.safetensors --output replay.json
+logogram cross-layer "$spec" --prompt 0 --active 2 --output graph.json --save-weights graph.safetensors
+logogram cross-layer "$spec" --prompt 0 --active 2 --weights graph.safetensors --output replay.json
 ```
 
 Use new filenames. Select graph.json in the graph reader to inspect the
@@ -64,7 +64,7 @@ graph = lg.cross_layer_graph(
 print(graph["metadata"]["intervention"])
 ```
 
-Python and graph metadata count from zero. CLI and app count from one.
+Prompts count from 0 in the app, the command line, Python and graph metadata.
 Indices refer to file order up to the dataset limit. This is a separate
 analysis of the selected clean prompt. It always scores the final answer
 minus distractor logit, independently of the run's metric, intervention,

@@ -94,7 +94,7 @@ varying load. They cannot establish relative throughput.
 
 ## Native graph and interventions
 
-Follow the [native graph guide](native-graphs.md) to fit the prompt-1 IOI
+Follow the [native graph guide](native-graphs.md) to fit the prompt-0 IOI
 checkpoint with two active features. In a CPU float32 run the 31 other
 prompts supplied 465 tokens. Reopening the checkpoint reproduced all 557
 nodes and 51,274 links byte for byte. Fitting and replay together took

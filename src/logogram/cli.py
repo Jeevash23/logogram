@@ -3696,7 +3696,7 @@ def cross_layer(
     device: Annotated[
         str, typer.Option(help="Fit and trace on cpu or an indexed CUDA device such as cuda:0.")
     ] = "cpu",
-    prompt: Annotated[int, typer.Option(help="One-based prompt number to hold out.")] = 1,
+    prompt: Annotated[int, typer.Option(min=0, help="The prompt to hold out, counted from 0.")] = 0,
     features: Annotated[int, typer.Option(help="Dictionary width per layer.")] = 32,
     active: Annotated[int, typer.Option(help="Maximum active features per token and layer.")] = 1,
     steps: Annotated[int, typer.Option(help="Joint optimizer updates.")] = 100,
@@ -3727,7 +3727,7 @@ def cross_layer(
         data = cross_layer_graph(
             spec,
             project,
-            prompt=prompt - 1,
+            prompt=prompt,
             device=device,
             features=features,
             active=active,

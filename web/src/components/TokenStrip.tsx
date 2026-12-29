@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react
 
 import { api } from "../api/client";
 import type { Answer, AnswerTokens, TokenStripData } from "../api/types";
-import { answerText, capitalize, visibleToken } from "../lib/format";
+import { answerText, capitalize, promptLabel, visibleToken } from "../lib/format";
 import { tokensKey } from "../lib/analysis";
 import { useAnalysisContext } from "../lib/hooks";
 import { useStore } from "../store/app";
@@ -93,9 +93,7 @@ export function TokenStrip() {
       <div className={s.top}>
         <div className={s.nav}>
           <Button size="small" variant="ghost" icon="chevronLeft" aria-label={singleKeys ? "Previous prompt ([)" : "Previous prompt"} disabled={index === 0} onClick={() => setIndex(index - 1)} />
-          <span className={s.counter}>
-            Prompt <strong title={`Dataset index ${index}`}>{index + 1}</strong> <span className={s.of}>of {context.n}</span>
-          </span>
+          <span className={s.counter}>{promptLabel(index, context.n)}</span>
           <Button size="small" variant="ghost" icon="chevronRight" aria-label={singleKeys ? "Next prompt (])" : "Next prompt"} disabled={index >= context.n - 1} onClick={() => setIndex(index + 1)} />
         </div>
         {origin && <span className={s.meta}>{origin}</span>}

@@ -52,7 +52,8 @@ runs that can be packed up and passed on. Specs are version 7.
   longer count as the same effect.
 - **Results leads with the evidence.** The interval and the preference flips stand beside the top
   estimate, and a weak baseline is named above the numbers and on exported figures.
-- The prompt counter starts at 1. Files still count prompts from 0.
+- The prompt counter reads "Prompt 20 · 32 prompts". The number is the prompt's index in its
+  dataset, counted from 0, as in specs, exports and every other view.
 - The README is shorter. What it held is now in the [handbook](docs/handbook.md).
 - Large faithfulness curves use less memory.
 

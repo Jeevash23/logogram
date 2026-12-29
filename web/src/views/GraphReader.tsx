@@ -40,14 +40,14 @@ export function GraphReader() {
   const stable = run?.model_id === "EleutherAI/pythia-70m";
   const stageDevices = available.filter(d => !stable || d !== "mps");
   const selectedDevices = stages.map(d => stageDevices.includes(d) ? d : "cpu");
-  const [settings, change] = useState({ prompt: 1, features: 8, active: 1, steps: 100, seed: 42, fit_pairs: 31 });
+  const [settings, change] = useState({ prompt: 0, features: 8, active: 1, steps: 100, seed: 42, fit_pairs: 31 });
   const [saved, list] = useState<Awaited<ReturnType<typeof api.savedGraphs>>>([]);
   const [pending, submit] = useState(false);
   const finished = job?.kind === "cross_layer" && job.status === "finished" ? job.id : "";
   const latest = useRef("");
   const running = job?.kind === "cross_layer" && job.status === "running";
   const fields = [
-    ["prompt", "Prompt number", 1, run?.n_prompts ?? 1], ["fit_pairs", "Other prompts to fit", 2, 256],
+    ["prompt", "Prompt", 0, (run?.n_prompts ?? 1) - 1], ["fit_pairs", "Other prompts to fit", 2, 256],
     ["features", "Features per layer", 2, 256], ["active", "Active per token", 1, Math.min(settings.features,8)],
     ["steps", "Training steps", 1, 2000], ["seed", "Seed", 0, 4294967295],
   ] as const;
@@ -76,7 +76,7 @@ export function GraphReader() {
     const state = useStore.getState();
     submit(true); fail("");
     try {
-      const started = await api.crossLayer(run.id, { ...settings, device, prompt: settings.prompt - 1, ...(reuse ? {checkpoint:reuse} : {}) });
+      const started = await api.crossLayer(run.id, { ...settings, device, ...(reuse ? {checkpoint:reuse} : {}) });
       if (state.project?.session_id === useStore.getState().project?.session_id) state.applyJob(started);
     } catch (e) { fail((e as Error).message); }
     finally { submit(false); }
@@ -97,7 +97,7 @@ export function GraphReader() {
         <summary>Build a cross-layer graph</summary>
         <p className={s.small}>Fit a sparse transcoder on other clean prompts and trace one held-out answer against its distractor. Use cached GPT-2, GPT-NeoX, Llama, Qwen2 or Qwen3 weights with full attention, plain text and single-token choices. Rotary embeddings must use the default scaling.</p>
         {run ? <>
-          <Field label="Source experiment"><Select value={run.id} onChange={e => { choose(e.target.value); change({...settings,prompt:1}); }}>
+          <Field label="Source experiment"><Select value={run.id} onChange={e => { choose(e.target.value); change({...settings,prompt:0}); }}>
             {eligible.map(r => <option key={r.id} value={r.id}>{r.title || r.name} · {r.model_id} · {r.id}</option>)}
           </Select></Field>
           {stable && <Callout tone="info">Pythia-70M uses float64 on CPU or CUDA with float32 logits. Earlier float32 runs can differ by more than 0.001 logits. Choose CPU on Apple silicon.</Callout>}
@@ -116,7 +116,7 @@ export function GraphReader() {
           {reuse && <p className={s.small}>Fitting settings come from the checkpoint. The selected clean text must be absent from the fitting sample.</p>}
           <div className={g.options}>{fields.map(([key,label,min,max]) =>
             <Field key={key} label={label}><Input type="number" disabled={!!reuse && key !== "prompt"} min={min} max={max} value={settings[key]} onChange={e => change({...settings,[key]:Number(e.target.value)})}/></Field>)}</div>
-          <p className={s.small}>Prompt numbers follow the original dataset order. The graph always measures the final answer minus distractor logit. Up to 32 tokens and 360 active slots across all layers. Saves the graph with prompt tokens and a safetensors checkpoint in the project’s graphs folder.</p>
+          <p className={s.small}>Prompts count from 0, in the order of the dataset. The graph always measures the final answer minus distractor logit. Up to 32 tokens and 360 active slots across all layers. Saves the graph with prompt tokens and a safetensors checkpoint in the project’s graphs folder.</p>
           <div className={g.tools}>
             <Button variant="primary" disabled={busy || !valid || pending} onClick={() => void build()}>{reuse ? "Trace with checkpoint" : "Fit and trace"}</Button>
             {running && <span role="status">{String(job.progress.label ?? "Starting")} {job.progress.total != null && `${job.progress.done} / ${job.progress.total}`}</span>}
@@ -143,7 +143,7 @@ export function GraphReader() {
       </details>
       {saved.length > 0 && <Field label="Saved graphs"><Select value="" onChange={e => void openSaved(e.target.value)}>
         <option value="">Choose a saved graph</option>
-        {saved.map(it => <option key={it.id} value={it.id}>{it.run} · prompt {it.settings.prompt+1} · {it.id}</option>)}
+        {saved.map(it => <option key={it.id} value={it.id}>{it.run} · prompt {it.settings.prompt} · {it.id}</option>)}
       </Select></Field>}
       <p className={s.small}>Inspect Circuit Tracer or Logogram JSON locally. File imports are read-only and run no model. Treat imported attributions as hypotheses.</p>
       <div className={g.tools}>

@@ -428,7 +428,7 @@ def trace(model, tokens, a, b, bank, metadata, progress=None):
     metadata.update(
         schema_version=1,
         scan="logogram-clt",
-        slug=f"CLT · prompt {metadata['settings']['prompt'] + 1}",
+        slug=f"CLT · prompt {metadata['settings']['prompt']}",
         prompt_tokens=tokens.tokens,
         method="Frozen attention and normalization scales",
         logit_gap=gap,

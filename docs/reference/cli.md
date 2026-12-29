@@ -273,7 +273,7 @@ logogram cross-layer [OPTIONS] SPEC_PATH
 |---|---|---|---|
 | `--output` | path | required | A new graph JSON file containing prompt text. |
 | `--device` | text | `cpu` | Fit and trace on cpu or an indexed CUDA device such as cuda:0. |
-| `--prompt` | integer | `1` | One-based prompt number to hold out. |
+| `--prompt` | integer, 0 or more | `0` | The prompt to hold out, counted from 0. |
 | `--features` | integer | `32` | Dictionary width per layer. |
 | `--active` | integer | `1` | Maximum active features per token and layer. |
 | `--steps` | integer | `100` | Joint optimizer updates. |
