@@ -22,7 +22,7 @@ const data: EffectsByPrompt = {
 test("prompts stand in the groups of a field, after the groups' means", () => {
   const { cols, groups } = arrangePrompts(data, "field:template");
   expect(cols.map((c) => c.label)).toEqual(["went", "got", "3", "8", "5", "9"]);
-  expect(groups.map((g) => [g.label, g.from, !!g.wide])).toEqual([["Group means", 0, true], ["went · 2 prompts", 2, false], ["got · 2 prompts", 4, false]]);
+  expect(groups.map((g) => [g.label, g.from, !!g.wide])).toEqual([["Group means", 0, true], ["went · n = 2", 2, false], ["got · n = 2", 4, false]]);
   expect(cols.map((c) => promptValue(data, "field:template", 0, c))).toEqual([1, 0, 1, 1, 0, 0]);
   // A prompt without a value has no cell.
   expect(cols.map((c) => promptValue(data, "field:template", 1, c))).toEqual([-0.1, -0.1, -0.1, undefined, -0.1, -0.1]);

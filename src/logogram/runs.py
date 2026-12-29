@@ -148,8 +148,8 @@ def effects_by_prompt(
 
     ``fields`` are the fields of the prompts' meta that sort them into a few groups, each with its
     groups' mean per site. A group's interval resamples its own prompts (its own clusters, for a run
-    that resamples clusters) with the run's settings, and takes the run's normalization as given. A
-    run that resamples two crossed fields gives no interval, since a group holds few of their pairs.
+    that resamples clusters) with the run's settings, and takes the run's normalization as given.
+    A group too small for one has none (see :func:`logogram.stats.subset_counts`).
     The groups are read after the fact, so they describe the prompts and test nothing."""
     if value not in ("effect", "delta"):
         raise ValueError("Per-prompt values are effects or changes in the metric (delta).")

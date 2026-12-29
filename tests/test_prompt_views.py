@@ -15,8 +15,16 @@ import pytest
 from logogram.project import Project
 from logogram.runner import run_spec
 from logogram.runs import effects_by_prompt
+from logogram.stats import subset_counts
 
 OLD_RUNS = Path(__file__).parent / "fixtures" / "old-runs"
+
+
+def _statistics(**overrides):
+    from logogram.spec import Statistics
+
+    given = {"bootstrap": 200, "ci": 0.9, "seed": 0, "cluster": None, "cross": None}
+    return Statistics.model_validate(given | overrides)
 
 
 def _run(project, backend, spec_factory, **overrides) -> str:
@@ -91,7 +99,7 @@ def test_groups_are_the_prompts_meta_and_their_means_are_right(tiny_backend, pro
             mean = group["means"][0]
             assert mean["mean"] == pytest.approx(even)
             assert group["gap"] == pytest.approx(np.mean([out["gaps"][i] for i in members]))
-            if len(members) == 1:
+            if len(members) < 5:
                 assert mean["lo"] is None and mean["hi"] is None
             else:
                 assert 0 <= mean["lo"] <= mean["mean"] <= mean["hi"] <= 1
@@ -102,16 +110,18 @@ def test_groups_are_the_prompts_meta_and_their_means_are_right(tiny_backend, pro
         assert [constant["lo"], constant["hi"]] == pytest.approx([constant["mean"]] * 2)
 
 
-def test_a_group_of_one_cluster_has_no_interval(tiny_backend, project, spec_factory):
-    run_id = _run(
-        project,
-        tiny_backend,
-        spec_factory,
-        statistics={"bootstrap": 200, "seed": 0, "cluster": "template"},
-    )
-    fields = {f["name"]: f for f in effects_by_prompt(project, run_id)["fields"]}
-    assert all(m["lo"] is None for g in fields["template"]["groups"] for m in g["means"])
-    assert all(m["lo"] is not None for g in fields["pattern"]["groups"] for m in g["means"])
+def test_a_few_prompts_or_clusters_have_no_interval():
+    metas = [{"name": f"n{i % 6}", "place": "p"} for i in range(12)]
+    plain, clustered = _statistics(), _statistics(cluster="name")
+    counts = subset_counts(metas, plain)
+    assert counts is not None and (counts.sum(1) == 12).all()
+    assert subset_counts(metas[:4], plain) is None and subset_counts(metas[:5], plain) is not None
+    # Six names are resampled whole, and one place, or four of the names, are too few.
+    counts = subset_counts(metas, clustered)
+    assert counts is not None and np.array_equal(counts[:, :6], counts[:, 6:])
+    assert subset_counts(metas, _statistics(cluster="place")) is None
+    assert subset_counts([m for m in metas if m["name"] < "n4"], clustered) is None
+    assert subset_counts(metas, _statistics(cluster="name", cross="place")) is None
 
 
 def test_prompts_that_are_gone_or_changed_are_not_grouped(tiny_backend, project, spec_factory):
@@ -186,13 +196,6 @@ def test_direct_and_total_effects_pair_each_head_of_both_runs(tiny_backend, proj
 
 
 # -- what the strongest heads read -------------------------------------------------------------------
-
-
-def _statistics(**overrides):
-    from logogram.spec import Statistics
-
-    given = {"bootstrap": 200, "ci": 0.9, "seed": 0, "cluster": None, "cross": None}
-    return Statistics.model_validate(given | overrides)
 
 
 def test_head_reads_average_each_prompts_own_labelled_tokens(tiny_backend, project):

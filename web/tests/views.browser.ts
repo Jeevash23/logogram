@@ -28,7 +28,7 @@ test("the strongest effects are shown prompt by prompt, and a cell opens its sit
   await map.focus();
   await page.keyboard.press("End");
   const said = section.locator('[aria-live="polite"]');
-  await expect(said).toHaveText(/^L\d+ H\d+; .+ prompts?, prompt \d\. Value /);
+  await expect(said).toHaveText(/^L\d+ H\d+; .+ · n = \d, prompt \d\. Value /);
   const prompt = (await said.innerText()).match(/prompt (\d)\./)?.[1];
   await expect(page.getByText(/^Prompt \d+ · 5 prompts$/)).toHaveText(`Prompt ${prompt} · 5 prompts`);
   const site = (await said.innerText()).split(";")[0];

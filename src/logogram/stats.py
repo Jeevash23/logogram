@@ -477,17 +477,22 @@ def paired_difference(
     return diff.mean(axis=1), lo, hi
 
 
+# A few prompts chosen after the fact get an interval from this many on. With three, a resample of one
+# prompt alone is common enough that a 95% interval is only the range of the three values.
+SUBSET_MIN = 5
+
+
 def subset_counts(metas: Sequence[Mapping[str, Any]], statistics: Any) -> np.ndarray | None:
     """The resamples of some of a run's prompts, given by their meta, under the run's
     ``statistics`` (a :class:`logogram.spec.Statistics`): over the prompts, or over their clusters.
-    None where nothing is left to resample (one prompt, or one cluster), and for a run that
-    resamples two crossed fields, since a subset holds few pairs of their values."""
-    if statistics.cross is not None or len(metas) < 2:
+    None below :data:`SUBSET_MIN` prompts or clusters, and for a run that resamples two crossed
+    fields, since a subset holds few pairs of their values."""
+    if statistics.cross is not None or len(metas) < SUBSET_MIN:
         return None
     if statistics.cluster is None:
         return resample_counts(len(metas), statistics.bootstrap, statistics.seed)
     clusters = [str(m.get(statistics.cluster)) for m in metas]
-    if len(set(clusters)) < 2:
+    if len(set(clusters)) < SUBSET_MIN:
         return None
     return cluster_counts(clusters, statistics.bootstrap, statistics.seed)
 

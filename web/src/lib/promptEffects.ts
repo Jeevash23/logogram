@@ -1,7 +1,7 @@
 // Effects by prompt: which order the prompts stand in, and the columns that gives.
 import type { EffectsByPrompt } from "../api/types";
 import { niceBound } from "./color";
-import { num, plural } from "./format";
+import { count, num, plural } from "./format";
 
 /** Prompts drawn one by one at most. Past it a cell is too narrow to point at, and only means are drawn. */
 export const PROMPTS_DRAWN = 400;
@@ -46,7 +46,7 @@ export function arrangePrompts(data: EffectsByPrompt, order: PromptOrder): Promp
     const groups: PromptArrangement["groups"] = [{ label: "Group means", from: 0, wide: true }];
     if (drawn) {
       for (const group of field.groups) {
-        groups.push({ label: `${group.name} · ${plural(group.n, "prompt")}`, from: cols.length, column: "prompt" });
+        groups.push({ label: `${group.name} · n = ${count(group.n)}`, from: cols.length, column: "prompt" });
         cols.push(...all.filter((i) => field.values[i] === group.name).map(column));
       }
     }

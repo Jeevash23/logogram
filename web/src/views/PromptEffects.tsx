@@ -6,7 +6,7 @@ import { Heatmap, type Axis } from "../components/Heatmap/Heatmap";
 import { ScaleBar } from "../components/Heatmap/ScaleBar";
 import { Select, Spinner } from "../components/ui";
 import { divergingScale, SCALE_FLOOR, type ResolvedTheme } from "../lib/color";
-import { ci, count, plural, signed } from "../lib/format";
+import { ci, count, num, plural, signed } from "../lib/format";
 import { arrangePrompts, beyondBound, promptBound, promptOrders, promptValue, PROMPTS_DRAWN, type PromptOrder } from "../lib/promptEffects";
 import { findSite, selectionOfSite } from "../lib/sites";
 import { useStore } from "../store/app";
@@ -117,6 +117,7 @@ export function PromptEffects({ runId, value, effectLabel, short, theme, ciLevel
         onSelect={choose}
         tooltip={tooltip}
         missing="No value"
+        format={num}
         ariaLabel="Effects by prompt"
       />
       {scale.beyond > 0 && <p className={s.small}>{plural(scale.beyond, "value")} of {count(shown.values.length * all)} {scale.beyond === 1 ? "lies" : "lie"} beyond the ends of the scale and {scale.beyond === 1 ? "has" : "have"} the end color.</p>}
@@ -169,7 +170,7 @@ function GroupTable({ site, row, field, effectLabel, short, ciLevel }: {
             <td className={p.number}>{count(g.n)}</td>
             {gaps && <td className={p.number}>{signed(g.gap)}</td>}
             <td className={p.number}>{signed(g.means[row].mean)}</td>
-            <td className={p.number}>{g.means[row].lo === null ? "none" : ci(g.means[row].lo, g.means[row].hi)}</td>
+            <td className={p.number}>{g.means[row].lo === null ? "too few" : ci(g.means[row].lo, g.means[row].hi)}</td>
           </tr>
         ))}
       </tbody>

@@ -137,7 +137,7 @@ export const Heatmap = memo(function Heatmap({
     measure.font = font(colors, 10.5, 500);
     const labelOf = (a: Axis) => (tokens ? visibleToken(a.label) : a.label);
     const rowLabelW = Math.min(
-      tokens ? 110 : 90,
+      groups ? 190 : tokens ? 110 : 90,
       Math.max(16, ...rows.map((r) => measure.measureText(labelOf(r)).width)) + 10,
     );
     const titleW = rowTitle ? 16 : 0;
