@@ -127,8 +127,8 @@ export function Workbench() {
 
 const STEPS = ["Load a model", "Prepare prompts", "Check the baseline", "Run the experiment"];
 
-/** Until the first run finishes: the next of four steps, one click away. The walkthrough, while it
- * is shown, counts its own steps instead. */
+/** Until the first run finishes: the next of four steps, one click away. Nothing is next while a
+ * run is going, and the walkthrough, while it is shown, counts its own steps instead. */
 function NextStep() {
   const touring = useHelp((st) => st.tourStep !== null);
   const model = useStore((st) => st.model);
@@ -136,7 +136,8 @@ function NextStep() {
   const completed = useStore((st) => st.runs.some((r) => r.status === "finished"));
   const context = useAnalysisContext();
   const baseline = useStore((st) => st.baselines[context.baselineKey]);
-  if (completed || touring) return null;
+  const running = useStore((st) => st.job?.kind === "run" && st.job.status === "running");
+  if (completed || touring || running) return null;
   const step = model.state !== "ready" ? 0 : !dataset ? 1 : !baseline ? 2 : 3;
   const go = () =>
     step === 0 ? useStore.setState({ modelDialogOpen: true }) : useStore.getState().setView(step === 1 ? "prompts" : step === 2 ? "baseline" : "experiment");
