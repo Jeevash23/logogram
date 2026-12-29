@@ -976,6 +976,8 @@ class Reproduction(_Out):
     original_rows: int
     # The largest change in a per-prompt value; None when the rows differ.
     largest: float | None
+    # What a replay changed on purpose, in words; None for a rerun of the same spec.
+    change: str | None = None
     text: str
 
 

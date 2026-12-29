@@ -1528,10 +1528,10 @@ function formSent(ran: FormState): void {
 }
 
 /** The notice a finished rerun gives, as `logogram run` says it: whether its per-prompt values match
- * the run it reran exactly. A difference stays until dismissed, with the two runs' comparison a
+ * the run it reran exactly. A distributed replay says what it changed. A difference stays until dismissed, with the two runs' comparison a
  * click away. */
 export function reproductionNotice(found: Reproduction, original: string): [string, Notice["tone"], NoticeOptions] {
-  const text = `Rerun finished. ${found.text}`;
+  const text = `${found.change ? "Replay" : "Rerun"} finished. ${found.text}`;
   if (found.identical) return [text, "info", {}];
   const compare = () => {
     useStore.setState({ compareIds: [original, found.run_id], compareMode: "side" });

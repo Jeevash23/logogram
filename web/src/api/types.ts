@@ -429,6 +429,8 @@ export interface Reproduction {
   original_rows: number;
   /** The largest change in a per-prompt value; null when the rows differ. */
   largest: number | null;
+  /** What a replay changed on purpose, in words. Absent for a rerun of the same spec. */
+  change?: string | null;
   /** The sentence `logogram run` says it in. */
   text: string;
 }

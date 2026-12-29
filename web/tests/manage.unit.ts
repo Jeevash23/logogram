@@ -102,6 +102,11 @@ test("a finished rerun says whether it reproduced its run, and a difference offe
   options.action?.run();
   expect(useStore.getState()).toMatchObject({ compareIds: ["a", "b"], view: "compare" });
 
+  // A distributed replay changed the arithmetic on purpose, so it isn't called a rerun.
+  const change = "Split over 2 layer stages (cpu, cpu), in float32 with raw weights";
+  const replayed = { ...differs, change, text: `${change}, so its values can differ from a. The largest change in a per-prompt value is 0.5.` };
+  expect(reproductionNotice(replayed, "a")[0]).toBe(`Replay finished. ${replayed.text}`);
+
   // When the rerun's run ends, the tab asks the server and says so.
   const info = project([]);
   const original = globalThis.fetch;

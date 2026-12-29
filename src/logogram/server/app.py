@@ -2655,7 +2655,7 @@ def create_app(
             raise Conflict(
                 f"{run_id} isn't a rerun of another run, so there is nothing to compare."
             )
-        return {"run_id": run_id, **compare_values(project, derived.run, run_id)}
+        return {"run_id": run_id, **compare_values(project, derived.run, run_id, derived.change)}
 
     @app.post("/api/runs/{run_id}/robustness", response_model=M.StartedRun)
     def robustness(run_id: str, body: RobustnessRequest) -> dict[str, Any]:
@@ -2724,10 +2724,16 @@ def create_app(
     @app.get("/api/runs/{run_id}/sweep-fields", response_model=list[M.SweepFieldOut])
     def sweep_fields(run_id: str) -> list[dict[str, Any]]:
         """The fields this run's spec can be swept over, with its own value of each."""
-        from logogram.sweeps import suggested_values, sweepable_fields, value_label
+        from logogram.sweeps import (
+            refuse_split_runs,
+            suggested_values,
+            sweepable_fields,
+            value_label,
+        )
 
         project = state.require_project()
         spec, listing = _swept_run(project, run_id)
+        refuse_split_runs(spec)
         out = []
         for f, current in sweepable_fields(spec):
             suggested = suggested_values(project, spec, f, listing)

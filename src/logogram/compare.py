@@ -379,12 +379,15 @@ def compare_runs(project: Any, run_a: str, run_b: str) -> dict[str, Any]:
 # -- reproduction: a rerun against the run it reran ------------------------------------------------
 
 
-def reproduction_of(original: Any, rerun: Any, original_id: str) -> dict[str, Any]:
+def reproduction_of(
+    original: Any, rerun: Any, original_id: str, change: str | None = None
+) -> dict[str, Any]:
     """Whether the results table ``rerun`` reproduces ``original`` (the run ``original_id``'s),
     value by value: ``identical`` when every per-prompt value matches exactly, else the largest
     change in one (``largest``; None when the tables don't hold the same rows, or values that
     aren't numbers differ), with the rows of each and ``text``, the sentence `logogram run` and the
-    app say it in."""
+    app say it in. ``change`` is what a replay changed on purpose, in words: a difference is then
+    expected, and the text gives that as its reason."""
     from logogram.results import largest_change
 
     largest = largest_change(original, rerun)
@@ -394,6 +397,11 @@ def reproduction_of(original: Any, rerun: Any, original_id: str) -> dict[str, An
         text = (
             f"Identical to {original_id}: all {original.num_rows:,} per-prompt values match "
             "exactly."
+        )
+    elif change is not None:
+        text = (
+            f"{change}, so its values can differ from {original_id}. The largest change in a "
+            f"per-prompt value is {largest:.3g}."
         )
     else:
         text = (
@@ -406,11 +414,14 @@ def reproduction_of(original: Any, rerun: Any, original_id: str) -> dict[str, An
         "rows": rerun.num_rows,
         "original_rows": original.num_rows,
         "largest": largest if largest is not None and math.isfinite(largest) else None,
+        "change": change,
         "text": text,
     }
 
 
-def reproduction(project: Any, original: str, rerun: str) -> dict[str, Any]:
+def reproduction(
+    project: Any, original: str, rerun: str, change: str | None = None
+) -> dict[str, Any]:
     """Whether the run ``rerun`` reproduced the run ``original`` of the project, value by value
     (see :func:`reproduction_of`). Both need results."""
     import pyarrow.parquet as pq
@@ -424,4 +435,4 @@ def reproduction(project: Any, original: str, rerun: str) -> dict[str, Any]:
                 "anything finished, or it was deleted."
             )
         tables.append(pq.read_table(project.readable(path)))
-    return reproduction_of(tables[0], tables[1], original)
+    return reproduction_of(tables[0], tables[1], original, change)

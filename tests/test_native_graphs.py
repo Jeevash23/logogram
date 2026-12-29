@@ -351,8 +351,24 @@ def test_a_distributed_replay_records_its_source_and_what_it_changed(
         "Split over 2 layer stages (cpu, cpu), in float32 with raw weights, in slices of up to "
         "4 rows"
     )
+    # The notice says what the replay changed, and doesn't send the reader to check the device.
+    found = client.get(f"/api/runs/{replay.id}/reproduction").json()
+    assert found["change"] == derived["change"]
+    assert not found["identical"]
+    assert found["text"].startswith(
+        f"{derived['change']}, so its values can differ from {source.id}. The largest change"
+    )
+    assert "Check the device" not in found["text"]
     # What the split schedule can't run is refused before a run is made.
     runs = len(project.list_runs())
+    sweep = {"run": replay.id, "field": "statistics.seed", "values": [0, 1]}
+    for refused in (
+        client.get(f"/api/runs/{replay.id}/sweep-fields"),
+        client.post("/api/sweeps/plan", json=sweep),
+        client.post("/api/sweeps", json=sweep),
+    ):
+        assert refused.status_code == 400, refused.text
+        assert "Sweep the run it was replayed from" in refused.json()["error"]
     for route, sent, says in (
         ("robustness", {"dtype": "bfloat16"}, "pipeline microbatches"),
         ("rerun", {}, "More → Distributed replay…"),

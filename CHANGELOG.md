@@ -83,6 +83,10 @@ runs that can be packed up and passed on. Specs are version 7.
   share no sites. Each side is labelled with its own measure.
 - Offline, a cached model whose files are links to a drive that isn't plugged in says so, where it
   said the model has no safetensors weights.
+- The notice after a distributed replay names what the replay changed. It called the replay a rerun
+  and asked for the device and dtype to be checked.
+- A sweep of a run split into microbatches is refused before anything is queued, and the message
+  names the run to sweep in its place. Every one of its runs used to fail.
 
 ## 0.8.0 (2026-11-26)
 

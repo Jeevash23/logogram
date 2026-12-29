@@ -444,6 +444,7 @@ def test_a_rerun_says_whether_it_reproduced_the_run_exactly(
         "rows": rows,
         "original_rows": rows,
         "largest": 0.0,
+        "change": None,
         "text": f"Identical to {original}: all {rows:,} per-prompt values match exactly.",
     }
     # A value that changed is found, and how much: as `logogram run` says it.

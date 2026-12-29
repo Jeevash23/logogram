@@ -189,6 +189,16 @@ def field_value(spec: Spec, field: SweepField) -> Any:
     raise SweepError(f"Logogram can't sweep {path!r}. It sweeps {', '.join(FIELDS)}.")
 
 
+def refuse_split_runs(spec: Spec) -> None:
+    """Refuse to sweep a run split into pipeline microbatches: the queue runs a sweep on one model,
+    which can't follow that schedule, so every one of its runs would fail."""
+    if spec.execution.microbatch_size is not None:
+        raise SweepError(
+            "A sweep can't use a run split into pipeline microbatches. Sweep the run it was "
+            "replayed from, or remove execution.microbatch_size from the spec."
+        )
+
+
 def sweepable_fields(spec: Spec) -> list[tuple[SweepField, Any]]:
     """The fields ``spec`` can be swept over, each with the spec's own value."""
     out = []
@@ -428,6 +438,7 @@ def plan_sweep(
     ``original`` is the run the spec came from, if it came from one: when it has finished and its
     value is one of the sweep's, it stands in for that value and that value isn't run again. Each
     planned run's ``derived_from`` records the sweep in its manifest."""
+    refuse_split_runs(spec)
     chosen = get_field(field)
     field_value(spec, chosen)  # the spec has the field to vary, or says why not
     checked = check_values(project, chosen, values)
