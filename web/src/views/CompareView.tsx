@@ -276,7 +276,7 @@ export function CompareView() {
           })}
         </section>
       )}
-      {error && !against && <Callout tone={error.note ? "info" : "error"}>{error.text}</Callout>}
+      {error && !pair && <Callout tone={error.note ? "info" : "error"}>{error.text}</Callout>}
       {comparison && (comparison.partial_a || comparison.partial_b) && (
         <Callout title="A run here stopped before it finished">
           {[
