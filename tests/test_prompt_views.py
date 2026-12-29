@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -193,6 +194,34 @@ def test_direct_and_total_effects_pair_each_head_of_both_runs(tiny_backend, proj
     )
     with pytest.raises(CompareError, match="different prompts"):
         direct_against_total(project, direct, other)
+    bare = _run(project, tiny_backend, spec_factory, tokenization={"prepend_bos": False})
+    with pytest.raises(CompareError, match="different tokenization settings"):
+        direct_against_total(project, bare, direct)
+
+
+def test_a_direct_attribution_that_stopped_early_is_not_drawn_against_all_the_prompts(
+    tiny_backend, project, spec_factory
+):
+    from logogram.compare import CompareError, direct_against_total
+
+    stop = threading.Event()
+    outcome = run_spec(
+        spec_factory(
+            experiment={"kind": "direct_logit_attribution", "prompts": "clean"},
+            scope={"kind": "heads", "position": {"kind": "last"}},
+            execution={"batch_size": 5},
+        ),
+        project,
+        backend=tiny_backend,
+        on_event=lambda kind, data: stop.set() if kind == "progress" else None,
+        cancel=stop,
+    )
+    assert outcome.status == "cancelled" and outcome.summary is not None
+    kept = outcome.summary["n_prompts"]
+    assert 0 < kept < 12
+    total = _run(project, tiny_backend, spec_factory)
+    with pytest.raises(CompareError, match=rf"\({kept} for the direct attribution, 12 for the other\)"):
+        direct_against_total(project, outcome.run_id, total)
 
 
 # -- what the strongest heads read -------------------------------------------------------------------

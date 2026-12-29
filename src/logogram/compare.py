@@ -385,7 +385,7 @@ def direct_against_total(project: Any, run_a: str, run_b: str) -> dict[str, Any]
     The two are different measures with different denominators, so nothing here subtracts them.
 
     A :class:`CompareError` says why two runs can't be read this way: they need one run of each
-    kind, over heads, on the same model and the same prompts."""
+    kind, over heads, on the same model and the same prompts, read the same way."""
     from logogram.runs import load_summary
 
     direct = total = None
@@ -413,6 +413,19 @@ def direct_against_total(project: Any, run_a: str, run_b: str) -> dict[str, Any]
         raise CompareError(
             "The two runs used different prompts, so direct and total effects aren't drawn "
             "against each other. Run both on the same dataset."
+        )
+    if direct[1].tokenization != total[1].tokenization:
+        raise CompareError(
+            "The two runs read the prompts with different tokenization settings (the beginning token "
+            "or the chat template), so direct and total effects aren't drawn against each other."
+        )
+    # A direct attribution that stopped early kept only the prompts it had finished.
+    n_direct, n_total = direct[2]["n_prompts"], total[2]["n_prompts"]
+    if n_direct != n_total:
+        raise CompareError(
+            f"The two runs measured different numbers of prompts ({n_direct} for the direct "
+            f"attribution, {n_total} for the other), so direct and total effects aren't drawn "
+            "against each other. Let both runs finish."
         )
     heads = [
         {

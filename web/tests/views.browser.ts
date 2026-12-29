@@ -63,7 +63,7 @@ async function asked(page: Page): Promise<Record<string, string>> {
 }
 
 /** Run a spec made from the fixture run's own, and wait until it has finished. */
-async function runLike(page: Page, name: string, change: Record<string, unknown>): Promise<{ id: string; source: string }> {
+async function runLike(page: Page, name: string, change: Record<string, unknown>, status = "finished"): Promise<{ id: string; source: string }> {
   const headers = await asked(page);
   const list = async () => (await (await page.request.get("/api/runs", { headers })).json()) as { id: string; name: string; status: string }[];
   const source = (await list()).find((r) => r.name === "Without BOS")?.id as string;
@@ -71,7 +71,7 @@ async function runLike(page: Page, name: string, change: Record<string, unknown>
   const started = await page.request.post("/api/runs", { data: { spec: { ...spec, name, ...change } }, headers });
   expect(started.ok(), await started.text()).toBe(true);
   const id = (await started.json()).run_id as string;
-  await expect.poll(async () => (await list()).find((r) => r.id === id)?.status, { timeout: 60_000 }).toBe("finished");
+  await expect.poll(async () => (await list()).find((r) => r.id === id)?.status, { timeout: 60_000 }).toBe(status);
   return { id, source };
 }
 
@@ -107,6 +107,34 @@ test("a direct attribution is drawn against patching, one dot per head", async (
     await expect(section.getByRole("table").getByRole("row")).toHaveCount(9);
   } finally {
     await page.request.delete(`/api/runs/${id}`, { headers: await asked(page) });
+  }
+});
+
+test("a pair of a direct and a total effect says when a run stopped early, and is not drawn on other prompts", async ({ page }) => {
+  await page.goto("/?token=browser-test-token");
+  const heads = { experiment: { kind: "direct_logit_attribution", prompts: "clean" }, scope: { kind: "heads", position: { kind: "last" } } };
+  const direct = await runLike(page, "Direct effects", heads);
+  const { id: bos } = await runLike(page, "Direct effects with BOS", { ...heads, tokenization: { prepend_bos: true, chat_template: null } });
+  // The fixture server stops a run of this name after its first layer.
+  const { id: partial } = await runLike(page, "Partial run", { scope: { kind: "heads", position: { kind: "last" } } }, "cancelled");
+  try {
+    await page.getByRole("button", { name: "Evidence", exact: true }).click();
+    await page.getByRole("button", { name: "Compare runs", exact: true }).click();
+    const [a, b] = [page.getByRole("combobox", { name: "Run A" }), page.getByRole("combobox", { name: "Run B" })];
+    await a.selectOption(partial);
+    await b.selectOption(direct.id);
+    const section = page.getByRole("region", { name: "Direct effect against total effect" });
+    await expect(section.getByText("Two different measures of the same 4 heads on the same 5 prompts.", { exact: false })).toContainText("A run here stopped early, so only the heads both of them measured are drawn.");
+    // Read with another tokenization, the prompts aren't the same: a note, no chart, and still
+    // nothing that subtracts or ranks one measure against the other.
+    await b.selectOption(bos);
+    await expect(page.getByText("different tokenization settings", { exact: false })).toBeVisible();
+    await expect(section).toHaveCount(0);
+    await expect(page.getByText("What differs", { exact: true })).toBeVisible();
+    await expect(page.getByText("Spearman rank correlation", { exact: false })).toHaveCount(0);
+    await expect(page.getByRole("radio", { name: "Difference (B − A)" }).or(page.getByRole("button", { name: "Difference (B − A)" }))).toBeDisabled();
+  } finally {
+    for (const id of [direct.id, bos, partial]) await page.request.delete(`/api/runs/${id}`, { headers: await asked(page) });
   }
 });
 

@@ -9,6 +9,7 @@ import { divergingScale, niceBound, SCALE_FLOOR, type ColorScale, type ResolvedT
 import { checkOf, checkWords, differenceCaption, directPair, sharedScaleLabel, type Check } from "../lib/comparison";
 import { differenceText } from "../lib/environment";
 import { ci, count, num, pct, signed } from "../lib/format";
+import { metricWords } from "../lib/metrics";
 import { pickerGroups, runTitle } from "../lib/runs";
 import { siteValue } from "../lib/hooks";
 import { findSite, gridKey, isResidKind, partOfKind, selectionOfSite, siteGrid, siteKey, type Selection } from "../lib/sites";
@@ -66,7 +67,8 @@ export function CompareView() {
   // each other. The runs may intervene and read at different positions, so a head is chosen in both.
   const candidate = useMemo(() => directPair(da, db), [da, db]);
   const [againstNote, setAgainstNote] = useState<string | null>(null);
-  // Two such runs on other prompts or models are compared like any others, with a note.
+  // Two such runs on other prompts or models stand side by side, with a note. They are still two
+  // measures, so nothing subtracts or ranks one against the other.
   const pair = againstNote ? null : candidate;
   const selection = useMemo(() => (pair && chosen ? { ...chosen, positionKey: undefined } : chosen), [pair, chosen]);
   const [against, setAgainst] = useState<DirectAgainstTotal | null>(null);
@@ -207,7 +209,7 @@ export function CompareView() {
             onChange={(m) => useStore.setState({ compareMode: m })}
             options={[
               { value: "side", label: "Side by side" },
-              { value: "diff", label: "Difference (B − A)", disabled: !comparison?.same_layout || !!pair },
+              { value: "diff", label: "Difference (B − A)", disabled: !comparison?.same_layout || !!candidate },
             ]}
           />
         </div>
@@ -289,10 +291,10 @@ export function CompareView() {
         </Callout>
       )}
 
-      {pair && against && <DirectTotal data={against} direct={pair.direct.experiment} total={pair.total.experiment} where={pair.total.scope.kind === "heads" ? `at ${positionText(pair.total.scope.position)}` : ""} selection={selection} />}
+      {pair && against && <DirectTotal data={against} direct={pair.direct.experiment} total={pair.total.experiment} where={pair.total.scope.kind === "heads" ? `at ${positionText(pair.total.scope.position)}` : ""} selection={selection} metric={metricWords(pair.total.metric).short} stopped={!!(da?.summary?.partial || db?.summary?.partial)} />}
       {againstNote && <Callout tone="info">{againstNote}</Callout>}
       {pair && !against && <p className={s.small}><Spinner /> Reading both runs…</p>}
-      {comparison && !pair && <Verdict comparison={comparison} robust={robust} check={check} />}
+      {comparison && !candidate && <Verdict comparison={comparison} robust={robust} check={check} />}
 
       {check === "edges" && aId && (
         <EdgeVerificationPanel
@@ -307,7 +309,7 @@ export function CompareView() {
       )}
       {/* Edges are drawn in each run's results; here they are compared in the tables. */}
       {layout && layout.kind !== "sites" && layout.kind !== "edges" && aId && bId && (
-        mode === "diff" && comparison?.same_layout && !pair ? (
+        mode === "diff" && comparison?.same_layout && !candidate ? (
           <div className={c.panel}>
             <div className={c.panelHead}>
               <span className={s.panelTitle}>{effectA === effectB ? `Difference in ${effectA.toLowerCase()}, B − A` : "Difference, B − A"}</span>
@@ -364,16 +366,16 @@ export function CompareView() {
           resultA={siteA ? va.results[siteA.index] : undefined}
           resultB={siteB ? vb.results[siteB.index] : undefined}
           effects={{ A: effectA, B: effectB }}
-          refused={error !== null || !!pair}
+          refused={error !== null || !!candidate}
           finished={bothFinished}
-          comparison={pair ? null : comparison}
+          comparison={candidate ? null : comparison}
           aId={aId}
           bId={bId}
           flagged={!!siteA && flaggedKeys.has(siteKey(siteA))}
         />
       )}
 
-      {comparison && !pair && <ChangesTable changes={comparison.changes} topK={comparison.top_k} selected={siteA ?? siteB} />}
+      {comparison && !candidate && <ChangesTable changes={comparison.changes} topK={comparison.top_k} selected={siteA ?? siteB} />}
     </div>
   );
 }

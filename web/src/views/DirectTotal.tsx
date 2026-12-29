@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "react";
 
 import type { DirectAgainstTotal, DirectTotalPoint, ExperimentSpec } from "../api/types";
 import { useElementSize } from "../lib/canvas";
-import { ci, count, signed } from "../lib/format";
+import { ci, count, plural, signed } from "../lib/format";
 import { logogram, RING_RADIUS } from "../lib/logogram";
 import { nextPoint, placeLabels } from "../lib/scatter";
 import type { Selection } from "../lib/sites";
@@ -22,7 +22,7 @@ const CHAR = 6.6;
 
 /** Every head as one dot: what replacing it changes, across, against what it writes straight into the
  * answer, up. Two measures, so no line says where they would be equal. */
-export function DirectTotal({ data, direct, total, where, selection }: {
+export function DirectTotal({ data, direct, total, where, selection, metric, stopped }: {
   data: DirectAgainstTotal;
   /** What each run did. */
   direct: ExperimentSpec;
@@ -30,6 +30,10 @@ export function DirectTotal({ data, direct, total, where, selection }: {
   /** Where the total effect was measured, in words. */
   where: string;
   selection: Selection | null;
+  /** The metric the total effect was measured on. */
+  metric: string;
+  /** Whether one of the runs stopped early, and kept only some of its heads. */
+  stopped: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const { width } = useElementSize(ref);
@@ -72,7 +76,7 @@ export function DirectTotal({ data, direct, total, where, selection }: {
   return (
     <section className={d.section} aria-label="Direct effect against total effect">
       <p className={s.small}>
-        Two different measures of the same {count(points.length)} heads on the same {count(data.n_prompts)} prompts. They have different denominators, so equal numbers don&rsquo;t mean equal effects. The {Math.min(NAMED, points.length)} strongest on either are named, with their intervals.
+        Two different measures of the same {count(points.length)} heads on the same {plural(data.n_prompts, "prompt")}. They have different denominators, so equal numbers don&rsquo;t mean equal effects. The {Math.min(NAMED, points.length)} strongest on either are named{data.n_prompts > 1 ? ", with their intervals" : ""}.{stopped && " A run here stopped early, so only the heads both of them measured are drawn."}
       </p>
       <div ref={ref} className={d.plot}>
         {plot && (
@@ -109,7 +113,7 @@ export function DirectTotal({ data, direct, total, where, selection }: {
               <line x1={plot.x(0)} x2={plot.x(0)} y2={plot.inner.height} className={d.zero} />
               <line x2={plot.inner.width} y1={plot.y(0)} y2={plot.y(0)} className={d.zero} />
               <text x={plot.inner.width / 2} y={plot.inner.height + 36} textAnchor="middle" className={d.axis}>
-                Total effect, normalized · {experimentText(total)} {where}
+                Total effect on {metric}, normalized · {experimentText(total)} {where}
               </text>
               <text transform={`translate(${-PAD.left + 12} ${plot.inner.height / 2}) rotate(-90)`} textAnchor="middle" className={d.axis}>
                 Direct effect · share of the {direct.kind === "direct_logit_attribution" ? direct.prompts : "clean"} logit diff
