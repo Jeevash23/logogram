@@ -12,8 +12,9 @@ import pytest
 import torch
 from pydantic import ValidationError
 
+from logogram.project import Project
 from logogram.runner import run_spec, scrub_paths
-from logogram.spec import Spec, upgrade_v1, upgrade_v2
+from logogram.spec import SPEC_VERSION, Spec, upgrade_v1, upgrade_v2
 
 MODEL = {
     "id": "tiny-gpt2",
@@ -286,6 +287,25 @@ def test_a_version_1_run_says_what_it_assumed(tiny_backend, project):
     assert "statistics.seed = 0" in outcome.summary["warnings"][0]
     saved = json.loads((outcome.folder / "spec.json").read_text(encoding="utf-8"))
     assert saved["logogram_spec"] == 7 and saved["statistics"]["cluster"] is None
+
+
+def test_a_spec_of_a_newer_version_says_to_update(tmp_path):
+    newer = tmp_path / "spec.json"
+    newer.write_text(json.dumps({"logogram_spec": SPEC_VERSION + 1, "name": "From the future"}))
+    says = (
+        f"This spec is version {SPEC_VERSION + 1}, made by a newer Logogram. This one reads "
+        f"versions up to {SPEC_VERSION}. Update Logogram to open it."
+    )
+    with pytest.raises(ValueError) as refused:
+        Spec.from_path(newer)
+    assert str(refused.value) == says
+    # The history says the same, and doesn't suggest deleting a run that is fine.
+    project = Project.create(tmp_path / "projects", "Newer")
+    folder = project.root / "experiments" / "newer"
+    folder.mkdir(parents=True)
+    newer.rename(folder / "spec.json")
+    (listing,) = project.list_runs()
+    assert listing.damaged and listing.error == says
 
 
 def test_upgrading_never_changes_the_input():

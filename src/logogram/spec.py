@@ -37,6 +37,7 @@ from pydantic import (
     Field,
     PrivateAttr,
     RootModel,
+    ValidationError,
     model_serializer,
     model_validator,
 )
@@ -1765,6 +1766,10 @@ class PredictionSettings(_Strict):
         return self
 
 
+class NewerSpecError(ValueError):
+    """A spec of a version this Logogram doesn't know; the message says so."""
+
+
 class Spec(_Strict):
     """An experiment: what runs, on which model and prompts, and how its numbers are measured."""
 
@@ -1807,6 +1812,12 @@ class Spec(_Strict):
     @classmethod
     def _upgrade(cls, data: Any, handler: ModelWrapValidatorHandler[Spec]) -> Spec:
         filled: list[str] = []
+        version = data.get("logogram_spec") if isinstance(data, dict) else None
+        if type(version) is int and version > SPEC_VERSION:
+            raise NewerSpecError(
+                f"This spec is version {version}, made by a newer Logogram. This one reads "
+                f"versions up to {SPEC_VERSION}. Update Logogram to open it."
+            )
         if isinstance(data, dict) and data.get("logogram_spec", 1) == 1:
             data, filled = upgrade_v1(data)
         if isinstance(data, dict) and data.get("logogram_spec") == 2:
@@ -1976,7 +1987,13 @@ class Spec(_Strict):
     @classmethod
     def from_path(cls, path: str | Path) -> Spec:
         raw = read_limited(Path(path), JSON_LIMIT, "A spec is a few kilobytes: check the file.")
-        return cls.model_validate_json(raw)
+        try:
+            return cls.model_validate_json(raw)
+        except ValidationError as exc:
+            cause = exc.errors()[0].get("ctx", {}).get("error")
+            if isinstance(cause, NewerSpecError):
+                raise cause from None
+            raise
 
 
 # ---------------------------------------------------------------------------------------------
