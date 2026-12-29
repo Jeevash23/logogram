@@ -37,7 +37,17 @@ export function SystemCheck() {
     <Welcome>
       <div className={s.column}>
         <span className="eyebrow">Before the first experiment</span>
-        <h1 className={s.pageTitle}>System check</h1>
+        <div className={s.pageHead}>
+          <h1 className={s.pageTitle}>System check</h1>
+          <Button
+            onClick={() => {
+              markSeen();
+              useStore.getState().goto(project ? "workbench" : "projects");
+            }}
+          >
+            {project ? "Back to the project" : "Go to projects"}
+          </Button>
+        </div>
         <p className={s.lead}>
           Logogram runs every experiment on this computer. This is what it found, and what it will use.
         </p>
@@ -131,18 +141,6 @@ export function SystemCheck() {
           <UpdateDetails />
         </section>
 
-        <div className={s.actions}>
-          <Button
-            variant="ghost"
-            size="large"
-            onClick={() => {
-              markSeen();
-              useStore.getState().goto(project ? "workbench" : "projects");
-            }}
-          >
-            {project ? "Back to the project" : "Go to projects"}
-          </Button>
-        </div>
         <p className={s.privacy}>
           No account, no telemetry. Logogram goes online only to download models from Hugging Face when you ask, and to
           ask pypi.org for the newest version number if you allow it above.
