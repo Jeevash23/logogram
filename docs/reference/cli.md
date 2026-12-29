@@ -18,6 +18,7 @@ Commands that read runs use the project in the current folder or above it, or `-
 | [`logogram corpora delete`](#logogram-corpora-delete) | Delete a corpus: its texts and their description. |
 | [`logogram corpora import`](#logogram-corpora-import) | Import texts as a corpus: from a file, from one file of a Hugging Face dataset (downloaded once, at the exact commit its revision names), or from a project dataset's prompts. |
 | [`logogram corpora rename`](#logogram-corpora-rename) | Give a corpus another name. |
+| [`logogram cross-layer`](#logogram-cross-layer) | Trace a local cross-layer graph and check the strongest direct decoder contribution. |
 | [`logogram datasets`](#logogram-datasets) | The project's datasets: list them, rename one, delete one. |
 | [`logogram datasets delete`](#logogram-datasets-delete) | Delete a dataset file from the project, for good. |
 | [`logogram datasets rename`](#logogram-datasets-rename) | Give a dataset file another name. |
@@ -42,6 +43,7 @@ Commands that read runs use the project in the current folder or above it, or `-
 | [`logogram models remove`](#logogram-models-remove) | Forget a local model. |
 | [`logogram new`](#logogram-new) | Create a project, as the app's Create project does: a folder named after NAME, with project.json, datasets/ and experiments/. |
 | [`logogram open`](#logogram-open) | Start Logogram with a project open. |
+| [`logogram pipeline`](#logogram-pipeline) | Execute a raw model across local layer workers. |
 | [`logogram project`](#logogram-project) | The project: give it another name, or delete it. |
 | [`logogram project delete`](#logogram-project-delete) | Delete the project's folder and everything in it, for good: its runs, drafts, datasets and queue. |
 | [`logogram project rename`](#logogram-project-rename) | Give the project another name, in its project.json. |
@@ -253,6 +255,32 @@ logogram corpora rename [OPTIONS] NAME NEW
 
 | Option | Takes | Default | Description |
 |---|---|---|---|
+| `--project` | path | — | Project folder (default: the one containing the current folder). |
+
+## logogram cross-layer
+
+Trace a local cross-layer graph and check the strongest direct decoder contribution.
+
+```text
+logogram cross-layer [OPTIONS] SPEC_PATH
+```
+
+| Argument | Takes | Description |
+|---|---|---|
+| `SPEC_PATH` | path | A spec with pinned model weights and a pinned prompt file. |
+
+| Option | Takes | Default | Description |
+|---|---|---|---|
+| `--output` | path | required | A new graph JSON file containing prompt text. |
+| `--device` | text | `cpu` | Fit and trace on cpu or an indexed CUDA device such as cuda:0. |
+| `--prompt` | integer | `1` | One-based prompt number to hold out. |
+| `--features` | integer | `32` | Dictionary width per layer. |
+| `--active` | integer | `1` | Maximum active features per token and layer. |
+| `--steps` | integer | `100` | Joint optimizer updates. |
+| `--seed` | integer | `42` | Initialization and sampling seed. |
+| `--fit-pairs` | integer | `31` | Maximum other clean prompts used to fit the dictionary. |
+| `--weights` | path | — | Replay a matching safetensors checkpoint. |
+| `--save-weights` | path | — | Write a new safetensors checkpoint. |
 | `--project` | path | — | Project folder (default: the one containing the current folder). |
 
 ## logogram datasets
@@ -632,6 +660,24 @@ logogram open [OPTIONS] PATH
 | `--verbose` / `-v` | nothing | off | Log what the server does, with the traceback of each error. |
 | `--log-file` | file | — | Also append the log to this file. |
 | `--forwarded-port` | integer, 1 to 65,535; repeat it for more | — | A port on the browser's computer that forwards to this server, such as an SSH tunnel's local end (ssh -L 9000:127.0.0.1:8765 HOST): addresses on it are accepted too. Repeat it for several, or list them in LOGOGRAM_FORWARDED_PORTS. |
+
+## logogram pipeline
+
+Execute a raw model across local layer workers.
+
+```text
+logogram pipeline [OPTIONS] SPEC_PATH
+```
+
+| Argument | Takes | Description |
+|---|---|---|
+| `SPEC_PATH` | path | An activation patching or ablation spec. |
+
+| Option | Takes | Default | Description |
+|---|---|---|---|
+| `--devices` | text | required | Comma-separated stages in layer order, such as cpu,cpu or cuda:0,cuda:1. |
+| `--project` | path | — | Project folder (default: the one containing the current folder). |
+| `--microbatch-size` | integer, 1 to 4,096 | — | Rows per slice for overlapping stages. Omit to preserve the saved schedule. |
 
 ## logogram project
 

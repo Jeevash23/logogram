@@ -22,6 +22,8 @@ _API = (
     "compare_runs",
     "continue_text",
     "create_project",
+    "cross_layer_graph",
+    "distributed_run",
     "delete_dataset",
     "delete_project",
     "delete_run",

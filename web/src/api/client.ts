@@ -399,6 +399,11 @@ export const api = {
   exportRun: (id: string, text = false) =>
     request<Blob>("GET", `/api/runs/${encodeURIComponent(id)}/export.csv${text ? "?text=true" : ""}`, undefined, "blob"),
   exportSites: (id: string) => request<Blob>("GET", `/api/runs/${encodeURIComponent(id)}/sites.csv`, undefined, "blob"),
+  crossLayer: (id: string, settings: Record<string, number | string>) =>
+    post<Job>(`/api/runs/${encodeURIComponent(id)}/cross-layer`, settings),
+  savedGraphs: () => get<{ id: string; run: string; settings: { prompt: number; features: number; active: number; steps: number; seed: number; fit_pairs: number } }[]>("/api/cross-layer"),
+  savedGraph: (key: string) => get<unknown>(`/api/cross-layer/${encodeURIComponent(key)}`),
+  pipeline: (id: string, devices: string[], microbatch_size?: number | null) => post<{ run_id: string; job: Job }>(`/api/runs/${encodeURIComponent(id)}/pipeline`, { devices, microbatch_size }),
   runBundle: (id: string, inputs: boolean) => request<Blob>("GET", `/api/runs/${encodeURIComponent(id)}/bundle.zip?inputs=${inputs}`, undefined, "blob"),
   runReport: (id: string) => request<Blob>("GET", `/api/runs/${encodeURIComponent(id)}/report.html`, undefined, "blob"),
   runFigure: (id: string, value: "effect" | "delta", unit: boolean) =>

@@ -60,9 +60,11 @@ __all__ = [
     "compare_runs",
     "continue_text",
     "create_project",
+    "cross_layer_graph",
     "delete_dataset",
     "delete_project",
     "delete_run",
+    "distributed_run",
     "edge_verification",
     "export_activations",
     "feature_writes",
@@ -104,6 +106,61 @@ __all__ = [
 
 class LogogramError(RuntimeError):
     """A run that didn't finish, or a request that can't be met; the message says why."""
+
+
+def distributed_run(
+    experiment: Spec | dict[str, Any],
+    project: Project,
+    *,
+    devices: Sequence[str],
+    microbatch_size: int | None = None,
+) -> Run:
+    """Run a patching or ablation experiment on contiguous layer stages.
+    Give one CPU, MPS or indexed CUDA device per stage. Each stage runs in its own
+    worker process on this machine.
+    Set microbatch_size to overlap stages on consecutive slices of each batch.
+    Omit it to preserve the saved schedule. The manifest records precision and layout."""
+    from logogram.backends.pipeline import Pipeline, validate_experiment
+
+    spec = load_spec(experiment) if isinstance(experiment, dict) else experiment
+    validate_experiment(spec)
+    if len(devices) < 2:
+        raise ValueError("Choose at least two pipeline stages.")
+    if microbatch_size is None:
+        microbatch_size = spec.execution.microbatch_size
+    with Pipeline(spec.model, devices, microbatch_size=microbatch_size) as model:
+        measured = run(with_model(spec, model), project, model=model)
+        measured.model = None
+        return measured
+
+
+def cross_layer_graph(
+    experiment: Spec | dict[str, Any],
+    project: Project,
+    *,
+    prompt: int,
+    features: int,
+    active: int,
+    steps: int,
+    seed: int,
+    fit_pairs: int,
+    weights: str | Path | None = None,
+    save_weights: str | Path | None = None,
+    device: str = "cpu",
+) -> dict[str, Any]:
+    """Fit or replay a cross-layer transcoder and return its signed graph.
+    The zero-based clean prompt is held out from fitting. The model, prompt
+    snapshot and BOS setting come from the spec. Supply a matching checkpoint
+    with weights or save a new safetensors file with save_weights. Outputs
+    include prompt tokens, decoder errors and a live decoder subtraction.
+    Select cpu or an indexed CUDA device for fitting and tracing."""
+    from logogram.cross_layer import GraphSettings, graph
+
+    spec = load_spec(experiment) if isinstance(experiment, dict) else experiment
+    settings = GraphSettings(
+        prompt=prompt, features=features, active=active, steps=steps, seed=seed, fit_pairs=fit_pairs
+    )
+    return graph(project, spec, settings, weights=weights, save_weights=save_weights, device=device)
 
 
 def open_project(path: str | Path) -> Project:

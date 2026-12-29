@@ -12,7 +12,11 @@ intervals and controls. The browser, CLI and Python API all run the same experim
 ![A GPT-2 head sweep and the supporting evidence for a selected head](docs/images/sweep.gif)
 
 [Test a frozen circuit](docs/guides/frozen-circuits.md) on new prompts, compare matched
-controls and export a replication project. See the [validation record](docs/guides/validation.md) for measured results.
+controls and export a replication project. In Evidence → Research notes, open an attribution
+graph locally or [fit a cross-layer transcoder and test its strongest direct feature](docs/guides/native-graphs.md).
+Fit graphs and replay patches on GPT-2, GPT-NeoX, Llama, Qwen2 and Qwen3.
+A run can also be split by layer across CPU and GPU workers on one machine. See the
+[validation record](docs/guides/validation.md) for measured results.
 
 ## Install
 

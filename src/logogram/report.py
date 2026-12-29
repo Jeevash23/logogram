@@ -510,9 +510,21 @@ def methods_text(
         else f"The metric, for each prompt, was {describe_metric(spec.metric)}. "
         f"{normalized}{f': {formula}' if formula else ''}."
     )
+    backend = manifest.get("model") or {}
+    description = f"The model was {model}, run in {m.dtype} on {device}, {weights}."
+    if backend.get("pipeline"):
+        stages = ", ".join(f"layers {lo}–{hi - 1} on {dev}" for lo, hi, dev in backend["pipeline"])
+        compute = backend.get("compute_dtype") or m.dtype
+        description = f"The model was {model}, {weights}. The pipeline used {stages}, with {compute} computation and {m.dtype} logits."
+        if compute == "float64":
+            description += " Rotary tables and attention softmax used float32 on CPU."
+        if spec.execution.microbatch_size is not None:
+            description += (
+                f" Workers overlapped slices of up to {spec.execution.microbatch_size} rows."
+            )
     paragraphs = [
         f"{describe_experiment(spec)}.",
-        f"The model was {model}, run in {m.dtype} on {device}, {weights}.",
+        description,
         f"{pairs} read from {source}{pinned}{first}, and {_tokenized(spec, summary)}.",
         metric,
         f"Prompts ran in batches of {spec.execution.batch_size}. {_statistics(spec, summary)}",

@@ -591,6 +591,9 @@ class ModelProvenance(_Model):
     process_weights: bool
     backend: str
     backend_version: str
+    pipeline: list[tuple[int, int, str]] | None = None
+    compute_dtype: Literal["float32", "float64"] | None = None
+    microbatch_size: int | None = None
     # Whether the model is made for chat (prompts ran as plain text, without its chat template),
     # whether its tokenizer has a chat template, and why it counts as made for chat.
     chat: dict[str, Any] | None = None

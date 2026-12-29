@@ -778,6 +778,7 @@ class AppState:
         spec: Spec,
         derived_from: dict[str, Any] | None = None,
         draft_id: str | None = None,
+        pipeline_devices: list[str] | None = None,
     ) -> Job:
         """Start a run. A saved draft (a spec that hasn't run) runs in its own folder."""
         from logogram.runner import run_spec, write_json
@@ -808,19 +809,40 @@ class AppState:
                     {**validate_event(f"run.{kind}", data), "project_session": project.session_id},
                 )
 
-            outcome = run_spec(
-                spec,
-                project,
-                run_id=job.run_id,
-                backend=self.backend,
-                provider=lambda ref: self.load_model(ref, cancel=job.cancel),
-                on_event=on_event,
-                cancel=job.cancel,
-                derived_from=derived_from,
-                sae=self.sae,
-                sae_provider=lambda ref, backend: self.load_sae(ref, cancel=job.cancel),
-            )
-            if outcome.backend is not None and outcome.backend is not self.backend:
+            stages = []
+
+            def provide(ref):
+                if pipeline_devices is None:
+                    return self.load_model(ref, cancel=job.cancel)
+                from logogram.backends.pipeline import Pipeline
+
+                backend = Pipeline(
+                    ref, pipeline_devices, microbatch_size=spec.execution.microbatch_size
+                )
+                stages.append(backend)
+                return backend
+
+            try:
+                outcome = run_spec(
+                    spec,
+                    project,
+                    run_id=job.run_id,
+                    backend=self.backend if pipeline_devices is None else None,
+                    provider=provide,
+                    on_event=on_event,
+                    cancel=job.cancel,
+                    derived_from=derived_from,
+                    sae=self.sae,
+                    sae_provider=lambda ref, backend: self.load_sae(ref, cancel=job.cancel),
+                )
+            finally:
+                for stage in stages:
+                    stage.close()
+            if (
+                pipeline_devices is None
+                and outcome.backend is not None
+                and outcome.backend is not self.backend
+            ):
                 self.backend = outcome.backend
                 self._set_model_status(state="ready")
             job.update(

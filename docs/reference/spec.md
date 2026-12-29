@@ -596,6 +596,7 @@ How the work is batched.
 | Field | Type | Allowed values | Description |
 |---|---|---|---|
 | `batch_size` | integer | 1 to 4,096 | Rows per forward pass. Part of the spec because batch shape can change floating-point results in the last digits. |
+| `microbatch_size` (optional, default `null`) | integer or null | 1 to 4,096, or `null` | Rows per pipeline slice. Absent for unsplit batches. |
 
 ## Gate
 

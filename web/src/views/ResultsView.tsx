@@ -10,6 +10,7 @@ import { divergingScale, niceBound, SCALE_FLOOR, type ColorScale, type ResolvedT
 import { ago, capitalize, ci, count, duration, num, pct, plural, qText, shortRevision, signed } from "../lib/format";
 import { modelName, siteValue, useActiveRun, useArchitecture, useRunProfile } from "../lib/hooks";
 import { findSite, gridKey, layoutTitle, queryHeadsText, selectionOfSite, siteGrid, type Selection } from "../lib/sites";
+import { componentGraph } from "../lib/attributionGraph";
 import { baselineWarning } from "../lib/thresholds";
 import { metricWords } from "../lib/metrics";
 import { baselineText, chatTemplateText, experimentText, graphText, layersText, measureOf, measureWords, positionText, readoutText, receiverLabel, saeWritesText, sharesKeys } from "../lib/spec";
@@ -924,6 +925,20 @@ function ExportMenu({ runId, detail }: { runId: string; detail: NonNullable<Retu
   const metric = useStore((st) => st.mapMetric);
   const scaleMode = useStore((st) => st.scaleMode);
   const guard = useStore((st) => st.guard);
+  const frozen = detail.summary?.edges?.curve?.frozen_indices;
+  const saveGraph = (selection?: number[]) => {
+    const summary = detail.summary;
+    if (!summary) return;
+    const model = summary.model;
+    const group = model?.n_key_value_heads ? model.n_heads / model.n_key_value_heads : 1;
+    const sites = selection ? summary.sites.filter(site => selection.includes(site.index)) : summary.sites;
+    const graph = componentGraph(detail.spec, sites, runId, group);
+    if (!graph.links.length || (selection && graph.links.length !== selection.length)) {
+      void guard(async () => { throw Error("Some edge estimates are missing. Export the complete run as a replication project."); });
+      return;
+    }
+    downloadBlob(new Blob([JSON.stringify(graph)], { type: "application/json" }), runId + (selection ? "-frozen.json" : "-graph.json"));
+  };
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -952,6 +967,12 @@ function ExportMenu({ runId, detail }: { runId: string; detail: NonNullable<Retu
               <Icon name="download" size={14} /> Replication project with prompts and notes (ZIP)
             </DropdownMenu.Item>
           </>}
+          {everyEdge && <DropdownMenu.Item className={menuClasses.item} onSelect={() => saveGraph()}>
+            <Icon name="download" size={14} /> Export listed graph (JSON)
+          </DropdownMenu.Item>}
+          {frozen && <DropdownMenu.Item className={menuClasses.item} onSelect={() => saveGraph(frozen)}>
+            <Icon name="download" size={14} /> Export frozen edges (JSON)
+          </DropdownMenu.Item>}
           {hasMap && (
             <>
               {kind !== "neurons" && (

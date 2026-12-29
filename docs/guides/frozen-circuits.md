@@ -7,7 +7,25 @@ question from the intervention and write down what would count as success.
 ## 1. Inspect the graph
 
 Run edge attribution (EAP or integrated gradients) or ACDC. Results shows a
-component graph and per-edge estimates. The complete edge table stays with the experiment in `edges.parquet`.
+component graph and per-edge estimates. Export the listed graph as JSON from
+Results to inspect it again. After verification, **Export frozen edges (JSON)** isolates just the tested connections. The interchange view includes component and input
+IDs, the model and dataset references, metric and reported weights. It omits
+prompt text. Run identifiers and model names may still be sensitive. The
+complete edge table stays with the experiment in `edges.parquet`.
+
+In **Evidence → Research notes → Open an attribution graph**, open a Logogram
+export or Circuit Tracer graph JSON. Search by ID or description, filter by
+token and follow incoming or outgoing signed links. Check the scan, token,
+feature type, error nodes and supplied transcoder list. The reader accepts
+schema 1 or legacy files with the same fields, up to 16 MiB, 20,000 nodes and
+120,000 links. It closes when you leave the view. No imported code runs.
+Imported feature graphs are read-only hypotheses. The interventions below use
+a native Logogram run. Use the [native graph builder](native-graphs.md) to fit
+a cross-layer transcoder and test a decoder subtraction on GPT-2.
+
+In Features, a matching GPT-2 small residual SAE can copy a Neuronpedia URL.
+Logogram checks the model and SAE revisions, hook, width, layer and feature ID.
+Opening the copied URL in a browser contacts the external service.
 
 ## 2. Choose the measurement before seeing the new outcomes
 

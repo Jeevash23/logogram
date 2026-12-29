@@ -361,7 +361,7 @@ interface Store {
   startVerification: (runId: string, top: number, dataset?: string, templates?: boolean, seen?: boolean | null, circuit?: import("../api/types").CircuitOptions) => Promise<void>;
   /** Run a run's spec again, exactly as it ran, and show the new run as it streams. When it
    * finishes, a notice says whether its per-prompt values match the original's exactly. */
-  rerunRun: (runId: string) => Promise<void>;
+  rerunRun: (runId: string, pipeline?: string[], microbatch?: number | null) => Promise<void>;
   /** Show a sweep in the sweep view. */
   openSweep: (id: string | null) => void;
   /** Queue a sweep's runs, then show the sweep. Returns whether it was queued. */
@@ -1073,9 +1073,9 @@ export const useStore = create<Store>((set, get) => ({
     await get().refreshRuns();
   },
 
-  rerunRun: async (runId) => {
+  rerunRun: async (runId, pipeline, microbatch) => {
     const seq = projectSeq;
-    const out = await get().guard(() => api.rerun(runId));
+    const out = await get().guard(() => pipeline ? api.pipeline(runId, pipeline, microbatch) : api.rerun(runId));
     if (!out || seq !== projectSeq) return;
     openSeq += 1; // whatever was being opened gives way to the rerun
     get().applyJob(out.job);

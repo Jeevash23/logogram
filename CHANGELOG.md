@@ -22,6 +22,15 @@ What changed in each version of Logogram.
 - Export numerical evidence or an input-inclusive project with checksums. Split a queue
   into isolated worker projects.
 - The README is short. The full text it held is now the [handbook](docs/handbook.md).
+- Inspect local Circuit Tracer graphs in Research notes, export component graphs and copy
+  Neuronpedia references for the matching pinned GPT-2 residual SAE.
+- Experimental. Fit and reuse a small cross-layer transcoder on pinned prompts. Inspect
+  signed contributions, reconstruction errors and a live decoder intervention.
+- Experimental. Replay forward patches and ablations across layer workers on one machine,
+  with optional microbatches. The run manifest records stage placement and precision.
+- Graphs and layer workers support standard GPT-2, GPT-NeoX, Llama, Qwen2 and Qwen3 checkpoints.
+- Pythia-70M runs in float64 stages on CPU and CUDA. Differences against older float32
+  results and stock Transformers are in the [validation record](docs/guides/validation.md).
 
 ## 0.8.0 (2026-11-26)
 

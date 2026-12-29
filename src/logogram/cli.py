@@ -3649,6 +3649,103 @@ def _json(value: Any) -> str:
     return json.dumps(value)
 
 
+@app.command("pipeline")
+def pipeline_run(
+    spec_path: Annotated[Path, typer.Argument(help="An activation patching or ablation spec.")],
+    devices: Annotated[
+        str,
+        typer.Option(
+            help="Comma-separated stages in layer order, such as cpu,cpu or cuda:0,cuda:1."
+        ),
+    ],
+    project_dir: Annotated[Path | None, ProjectOption] = None,
+    microbatch_size: Annotated[
+        int | None,
+        typer.Option(
+            min=1,
+            max=4096,
+            help="Rows per slice for overlapping stages. Omit to preserve the saved schedule.",
+        ),
+    ] = None,
+) -> None:
+    """Execute a raw model across local layer workers."""
+    from logogram.api import distributed_run
+    from logogram.spec import Spec
+
+    project = _open_project(project_dir, spec_path.parent)
+    try:
+        spec = Spec.from_path(project.readable(spec_path.absolute()))
+        result = distributed_run(
+            spec,
+            project,
+            devices=[s.strip() for s in devices.split(",")],
+            microbatch_size=microbatch_size,
+        )
+        _print_summary(result.summary or {}, 10)
+        typer.echo(f"Saved {result.id}")
+    except (RuntimeError, ValueError, OSError, EOFError) as exc:
+        raise _fail(str(exc)) from exc
+
+
+@app.command("cross-layer")
+def cross_layer(
+    spec_path: Annotated[
+        Path, typer.Argument(help="A spec with pinned model weights and a pinned prompt file.")
+    ],
+    output: Annotated[Path, typer.Option(help="A new graph JSON file containing prompt text.")],
+    device: Annotated[
+        str, typer.Option(help="Fit and trace on cpu or an indexed CUDA device such as cuda:0.")
+    ] = "cpu",
+    prompt: Annotated[int, typer.Option(help="One-based prompt number to hold out.")] = 1,
+    features: Annotated[int, typer.Option(help="Dictionary width per layer.")] = 32,
+    active: Annotated[int, typer.Option(help="Maximum active features per token and layer.")] = 1,
+    steps: Annotated[int, typer.Option(help="Joint optimizer updates.")] = 100,
+    seed: Annotated[int, typer.Option(help="Initialization and sampling seed.")] = 42,
+    fit_pairs: Annotated[
+        int, typer.Option(help="Maximum other clean prompts used to fit the dictionary.")
+    ] = 31,
+    weights: Annotated[
+        Path | None, typer.Option(help="Replay a matching safetensors checkpoint.")
+    ] = None,
+    save_weights: Annotated[
+        Path | None, typer.Option(help="Write a new safetensors checkpoint.")
+    ] = None,
+    project_dir: Annotated[Path | None, ProjectOption] = None,
+) -> None:
+    """Trace a local cross-layer graph and check the strongest direct decoder contribution."""
+    import json
+
+    from logogram.api import cross_layer_graph
+    from logogram.fileio import atomic_output
+    from logogram.spec import Spec
+
+    project = _open_project(project_dir, spec_path.parent)
+    try:
+        if output.exists() or output == save_weights:
+            raise ValueError("Choose different new output files.")
+        spec = Spec.from_path(project.readable(spec_path.absolute()))
+        data = cross_layer_graph(
+            spec,
+            project,
+            prompt=prompt - 1,
+            device=device,
+            features=features,
+            active=active,
+            steps=steps,
+            seed=seed,
+            fit_pairs=fit_pairs,
+            weights=weights,
+            save_weights=save_weights,
+        )
+        with atomic_output(output, replace=False) as stream:
+            stream.write(json.dumps(data, allow_nan=False).encode())
+        typer.echo(
+            f"Saved {len(data['nodes'])} nodes and {len(data['links'])} links. Open the JSON in Research notes."
+        )
+    except (RuntimeError, ValueError, OSError) as exc:
+        raise _fail(str(exc)) from exc
+
+
 def main() -> None:
     _quiet_environment()
     app()

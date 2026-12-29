@@ -2337,6 +2337,152 @@ def create_app(
             headers={"content-disposition": f'attachment; filename="{run_id}-sites.csv"'},
         )
 
+    @app.post("/api/runs/{run_id}/pipeline", response_model=M.StartedRun)
+    def pipeline_repeat(run_id: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        from logogram.backends.base import BackendError
+        from logogram.backends.pipeline import check_microbatch, partition, validate_experiment
+        from logogram.robustness import require_finished
+
+        body = body or {}
+        devices = body.get("devices", ["cpu", "cpu"])
+        if (
+            set(body) - {"devices", "microbatch_size"}
+            or not isinstance(devices, list)
+            or not 2 <= len(devices) <= 16
+        ):
+            raise ValueError("Choose 2–16 local stages.")
+        try:
+            partition(16, devices)
+            check_microbatch(body.get("microbatch_size"))
+        except BackendError as exc:
+            raise ValueError(str(exc)) from exc
+
+        project = state.require_project()
+        require_finished(project, run_id, "Pipeline replay")
+        spec = Spec.from_path(project.readable(project.run_dir(run_id) / "spec.json"))
+        validate_experiment(spec)
+        spec = spec.model_copy(
+            update={
+                "model": spec.model.model_copy(
+                    update={"dtype": "float32", "device": "cpu", "process_weights": False}
+                ),
+                "name": spec.name[:60].rstrip() + " · pipeline",
+                "execution": spec.execution.model_copy(
+                    update={
+                        "microbatch_size": body.get(
+                            "microbatch_size", spec.execution.microbatch_size
+                        )
+                    }
+                ),
+            }
+        )
+        job = state.run_spec_job(spec, pipeline_devices=devices)
+        return {"job": job.to_dict(), "run_id": job.run_id}
+
+    @app.post("/api/runs/{run_id}/cross-layer", response_model=M.JobInfo)
+    def build_graph(run_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        import json
+        import tempfile
+
+        from logogram.backends.base import Cancelled
+        from logogram.backends.pipeline import partition
+        from logogram.cross_layer import GraphSettings, graph
+        from logogram.fileio import write_text_atomic
+        from logogram.robustness import require_finished
+
+        project = state.require_project()
+        require_finished(project, run_id, "Cross-layer tracing")
+        spec = Spec.from_path(project.readable(project.run_dir(run_id) / "spec.json"))
+        device = body.pop("device", "cpu")
+        partition(1, [device])
+        checkpoint = body.pop("checkpoint", None)
+        weights = None
+        if checkpoint is not None:
+            import re
+
+            if not isinstance(checkpoint, str) or not re.fullmatch("[0-9a-f]{12}", checkpoint):
+                raise Missing("Unknown cross-layer checkpoint.")
+            weights = project.readable(project.root / "graphs" / checkpoint / "model.safetensors")
+        settings = GraphSettings.model_validate(body)
+
+        def work(job: Job):
+            def progress(label, done, total):
+                if job.cancel.is_set():
+                    raise Cancelled()
+                if done % max(1, total // 25) == 0:
+                    job.update(progress=dict(label=label, done=done, total=total))
+                    state.hub.publish("job", job.to_dict())
+
+            root = project.writable(project.root / "graphs")
+            dest = project.writable(root / job.id)
+            root.mkdir(exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=root) as tmp:
+                folder = Path(tmp) / "graph"
+                folder.mkdir()
+                value = graph(
+                    project,
+                    spec,
+                    settings,
+                    weights=weights,
+                    device=device,
+                    save_weights=project.writable(folder / "model.safetensors"),
+                    progress=progress,
+                )
+                value["metadata"]["source_run"] = run_id
+                write_text_atomic(
+                    project.writable(folder / "graph.json"), json.dumps(value, allow_nan=False)
+                )
+                write_text_atomic(
+                    project.writable(folder / "description.json"),
+                    json.dumps(dict(run=run_id, settings=settings.model_dump())),
+                )
+                if job.cancel.is_set():
+                    raise Cancelled()
+                folder.rename(dest)
+                job.update(progress={"graph": job.id})
+
+        return state.start_job(
+            "cross_layer", "Build cross-layer graph", work, scoped=True
+        ).to_dict()
+
+    @app.get("/api/cross-layer")
+    def graph_list() -> list[dict[str, Any]]:
+        import re
+
+        project = state.require_project()
+        from logogram.cross_layer import GraphSettings
+
+        root = project.root / "graphs"
+        if not project.inside(root) or not root.is_dir():
+            return []
+        results = []
+        for f in root.iterdir():
+            if not re.fullmatch("[0-9a-f]{12}", f.name) or not project.inside(f):
+                continue
+            try:
+                data = project.read_json(f / "description.json")
+                if data and isinstance(data.get("run"), str):
+                    settings = GraphSettings.model_validate(data.get("settings"))
+                    results.append(dict(id=f.name, run=data["run"], settings=settings.model_dump()))
+            except (OSError, ValueError):
+                continue
+        return sorted(results, key=lambda r: r["id"])
+
+    @app.get("/api/cross-layer/{key}")
+    def saved_graph(key: str) -> Response:
+        import re
+
+        from logogram.fileio import read_limited
+
+        if not re.fullmatch("[0-9a-f]{12}", key):
+            raise Missing("Unknown graph.")
+        project = state.require_project()
+        path = project.readable(project.root / "graphs" / key / "graph.json")
+        return Response(
+            read_limited(path, 16 * 1024**2, "Choose a smaller graph."),
+            media_type="application/json",
+        )
+
     @app.get("/api/runs/{run_id}/bundle.zip")
     def bundle_run(run_id: str, inputs: bool = False) -> StreamingResponse:
         """Export numeric evidence by default. Input snapshots require explicit choice."""
@@ -2461,6 +2607,10 @@ def create_app(
         prompts): a new run, derived from it as a rerun."""
         project = state.require_project()
         spec = Spec.from_path(project.readable(project.run_dir(run_id) / "spec.json"))
+        if spec.execution.microbatch_size is not None:
+            raise ValueError(
+                "This run used pipeline microbatches. Choose Distributed replay under Evidence → Research notes to select local devices."
+            )
         job = state.run_spec_job(spec, derived_from={"run": run_id, "kind": "rerun"})
         return {"run_id": job.run_id, "job": job.to_dict()}
 

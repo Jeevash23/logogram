@@ -31,7 +31,15 @@ import re
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, RootModel, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    RootModel,
+    model_serializer,
+    model_validator,
+)
 from pydantic.functional_validators import ModelWrapValidatorHandler
 
 from logogram.fileio import JSON_LIMIT, read_limited
@@ -1708,6 +1716,21 @@ class Execution(_Strict):
         description="Rows per forward pass. Part of the spec because batch shape can change "
         "floating-point results in the last digits.",
     )
+
+    microbatch_size: int | None = Field(
+        default=None,
+        strict=True,
+        ge=1,
+        le=4096,
+        description="Rows per pipeline slice. Absent for unsplit batches.",
+    )
+
+    @model_serializer(mode="wrap")
+    def serialize_execution(self, handler):
+        data = handler(self)
+        if self.microbatch_size is None:
+            data.pop("microbatch_size", None)
+        return data
 
 
 class PredictionSettings(_Strict):

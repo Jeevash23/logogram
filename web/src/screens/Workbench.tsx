@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { CancelRunDialog } from "../components/CancelRunDialog";
 import { ErrorBoundary } from "../components/ErrorBoundary";
@@ -26,7 +26,6 @@ import { ExperimentView } from "../views/ExperimentView";
 import { ExploreView } from "../views/ExploreView";
 import { HeadComparisonView } from "../views/HeadComparisonView";
 import { PredictionsView } from "../views/PredictionsView";
-import { FeaturesView } from "../views/FeaturesView";
 import { PromptsView } from "../views/PromptsView";
 import { RepresentationsView } from "../views/RepresentationsView";
 import { ResearchView, NoteEditorDialog } from "../views/ResearchView";
@@ -35,6 +34,8 @@ import { SpecView } from "../views/SpecView";
 import { SweepView } from "../views/SweepView";
 import { TextView } from "../views/TextView";
 import s from "./Workbench.module.css";
+
+const FeaturesView = lazy(async () => ({ default: (await import("../views/FeaturesView")).FeaturesView }));
 
 export function Workbench() {
   const view = useStore(st => st.view);
@@ -164,7 +165,7 @@ function ActiveView({ view }: { view: View }) {
     case "explore": return <ExploreView />;
     case "heads": return <HeadComparisonView />;
     case "predictions": return <PredictionsView />;
-    case "features": return <FeaturesView />;
+    case "features": return <Suspense fallback={<p role="status">Opening features…</p>}><FeaturesView /></Suspense>;
     case "notes": return <ResearchView />;
     case "prompts": return <PromptsView />;
     case "baseline": return <BaselineView />;

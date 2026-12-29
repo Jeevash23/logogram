@@ -54,9 +54,11 @@ Every public name of `import logogram as lg`, from the docstrings in [`src/logog
 | [`lg.compare_runs`](#lgcompare_runs) | Compare two finished runs of one project: rank correlation, top-k overlap, conclusions that changed, and paired differences where they measured the same prompts. |
 | [`lg.continue_text`](#lgcontinue_text) | What `model` writes after `text`: `tokens` new tokens (1 to 64), each the most likely one (ties to the lowest token id), as the app's Your text view continues it (`plain`). |
 | [`lg.create_project`](#lgcreate_project) | Create a project folder called after `name` inside `parent`. |
+| [`lg.cross_layer_graph`](#lgcross_layer_graph) | Fit or replay a cross-layer transcoder and return its signed graph. |
 | [`lg.delete_dataset`](#lgdelete_dataset) | Delete the dataset file `name` (such as `ioi.jsonl`) from the project, for good; returns the path it had. |
 | [`lg.delete_project`](#lgdelete_project) | Delete a project's folder (a `Project`, or its folder) and everything in it, for good: its runs, drafts, datasets and queue. |
 | [`lg.delete_run`](#lgdelete_run) | Delete a finished, failed or cancelled run, or a draft (a [`Run`](#lgrun-1) or a run id): its folder and everything in it, for good. |
+| [`lg.distributed_run`](#lgdistributed_run) | Run a patching or ablation experiment on contiguous layer stages. |
 | [`lg.edge_verification`](#lgedge_verification) | An edge attribution run's estimates beside their measurements by path patching (the run [`verify_run()`](#lgverify_run) made from it), edge by edge, ranked both ways, with Spearman's rank correlation of the two and how many have the same sign. |
 | [`lg.export_activations`](#lgexport_activations) | Write the activations [`activations()`](#lgactivations) reads to `activations/NAME.safetensors` in the project (one float32 tensor per site, `[rows, width]`, named `"kind:layer"`) and what they are to `activations/NAME.json`: the model, the sites, the position, the dataset or corpus read and its hash, each row's index, side and class (`mark`: `"side"` or `"meta:FIELD"` for a dataset; a corpus's labels), and how texts were tokenized. |
 | [`lg.feature_writes`](#lgfeature_writes) | The tokens a feature promotes and suppresses directly, as the app's Features view shows them: one unit of the feature's decoder direction, added to the residual stream entering the final normalization at one token of `prompt`, read through that normalization with its scale held at its value there and through the unembedding, skipping every later layer. |
@@ -207,6 +209,32 @@ lg.create_project(parent: str | Path, name: str) -> Project
 Create a project folder called after `name` inside `parent`. `project.rename(name)`
 gives a project another name later (its folder keeps its own).
 
+### lg.cross_layer_graph
+
+```python
+lg.cross_layer_graph(
+    experiment: Spec | dict[str, Any],
+    project: Project,
+    *,
+    prompt: int,
+    features: int,
+    active: int,
+    steps: int,
+    seed: int,
+    fit_pairs: int,
+    weights: str | Path | None = None,
+    save_weights: str | Path | None = None,
+    device: str = 'cpu',
+) -> dict[str, Any]
+```
+
+Fit or replay a cross-layer transcoder and return its signed graph.
+The zero-based clean prompt is held out from fitting. The model, prompt
+snapshot and BOS setting come from the spec. Supply a matching checkpoint
+with weights or save a new safetensors file with save_weights. Outputs
+include prompt tokens, decoder errors and a live decoder subtraction.
+Select cpu or an indexed CUDA device for fitting and tracing.
+
 ### lg.delete_dataset
 
 ```python
@@ -238,6 +266,24 @@ Delete a finished, failed or cancelled run, or a draft (a [`Run`](#lgrun-1) or a
 folder and everything in it, for good. Archive a run to keep it out of the way instead. A run
 in progress, or a draft waiting in the queue, can't be deleted. Runs derived from it stay,
 and keep its id in their manifest.
+
+### lg.distributed_run
+
+```python
+lg.distributed_run(
+    experiment: Spec | dict[str, Any],
+    project: Project,
+    *,
+    devices: Sequence[str],
+    microbatch_size: int | None = None,
+) -> Run
+```
+
+Run a patching or ablation experiment on contiguous layer stages.
+Give one CPU, MPS or indexed CUDA device per stage. Each stage runs in its own
+worker process on this machine.
+Set microbatch_size to overlap stages on consecutive slices of each batch.
+Omit it to preserve the saved schedule. The manifest records precision and layout.
 
 ### lg.edge_verification
 

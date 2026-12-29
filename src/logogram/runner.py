@@ -28,7 +28,7 @@ import numpy as np
 import torch
 
 from logogram import __version__
-from logogram.backends.base import ModelBackend, device_type
+from logogram.backends.base import BackendError, ModelBackend, device_type
 from logogram.chat import chat_wrapper
 from logogram.datasets import decode_dataset, parse_jsonl, read_dataset_bytes
 from logogram.engine import Cancelled, run_experiment
@@ -494,6 +494,19 @@ def run_spec(
         assert backend is not None
         info = backend.info
 
+        if "pipeline" in info.extra:
+            spec = spec.model_copy(
+                update={
+                    "execution": spec.execution.model_copy(
+                        update={"microbatch_size": info.extra["microbatch_size"]}
+                    )
+                }
+            )
+        elif spec.execution.microbatch_size is not None:
+            raise BackendError(
+                "This experiment uses pipeline microbatches. Replay it with logogram pipeline."
+            )
+
         # Pin exactly what ran, so `logogram run` on this file reproduces it.
         spec = spec.model_copy(
             update={
@@ -515,6 +528,11 @@ def run_spec(
                     "process_weights": info.process_weights,
                     "backend": info.backend,
                     "backend_version": info.backend_version,
+                    **{
+                        k: info.extra[k]
+                        for k in ("pipeline", "compute_dtype", "microbatch_size")
+                        if info.extra.get(k) is not None
+                    },
                     "chat": info.extra.get("chat"),
                 },
                 "device": device_provenance(info),
@@ -649,6 +667,10 @@ def run_spec(
             if upgraded
             else []
         )
+        if info.extra.get("compute_dtype") == "float64":
+            notes.append(
+                "Pythia-70M uses float64 stages, CPU float32 rotary tables and softmax, and float32 logits. Legacy float32 runs can differ by more than 0.001 logits."
+            )
         uneven = [p.index for p in prompts if not p.even]
         if uneven:
             notes.append(

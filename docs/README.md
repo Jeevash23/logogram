@@ -27,9 +27,11 @@ the same four, and walks through the first in moving figures.
 | [What does a site represent?](concepts/choosing-a-method.md#what-does-a-site-represent) | What a part of the model encodes, and whether the model uses it. | [Find a direction and test it](guides/find-and-test-a-direction.md) |
 | [What does adding a direction do?](concepts/choosing-a-method.md#what-does-adding-a-direction-do) | How the answer moves when the model is pushed along a direction. | [Steering](concepts/steering.md) |
 
-[Test a frozen head or edge circuit](guides/frozen-circuits.md) covers joint
-interventions on new prompts, replication bundles and worker projects. The [validation record](guides/validation.md)
+[Test a frozen head or edge circuit](guides/frozen-circuits.md) covers local graph imports,
+joint interventions, replication bundles and worker projects. The [validation record](guides/validation.md)
 lists the measurements made with independent code and what remains untested.
+[Trace a cross-layer feature](guides/native-graphs.md) covers native dictionaries, live
+interventions and layer-sharded GPT-2 execution.
 
 ## Concepts
 

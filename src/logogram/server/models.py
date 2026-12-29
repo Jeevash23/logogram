@@ -69,7 +69,14 @@ class ModelStatus(_Out):
 class JobInfo(_Out):
     id: str
     kind: Literal[
-        "load_model", "load_sae", "run", "add_model", "import_corpus", "train_sae", "train_lens"
+        "load_model",
+        "load_sae",
+        "run",
+        "add_model",
+        "import_corpus",
+        "train_sae",
+        "train_lens",
+        "cross_layer",
     ]
     title: str
     status: Literal["running", "finished", "failed", "cancelled"]

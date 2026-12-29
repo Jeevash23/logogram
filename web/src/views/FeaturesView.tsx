@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import { featureURL } from "../lib/attributionGraph";
+import { CopyCommand } from "../components/CopyCommand";
 import { api } from "../api/client";
 import type { CatalogueSAE, FeatureReport, SAEInfo, TokenFeatures, TrainedSAE } from "../api/types";
 import { FeatureWrites } from "../components/FeatureWrites";
@@ -347,6 +349,7 @@ function TokenPanel({ info, selected, onFeature }: { info: SAEInfo; selected: nu
 }
 
 function FeaturePanel({ info, feature }: { info: SAEInfo; feature: number }) {
+  const url = featureURL(useStore(st => st.model.info), info, feature);
   const dataset = useStore((st) => st.datasetPath);
   const index = useStore((st) => st.promptIndex);
   const token = useStore((st) => st.tokenPosition);
@@ -429,6 +432,10 @@ function FeaturePanel({ info, feature }: { info: SAEInfo; feature: number }) {
         </div>
       </div>
       {error && <Callout tone="error">{error}</Callout>}
+      {url && <details><summary>Neuronpedia feature reference</summary>
+        <p className={s.small}>Public GPT-2 Small residual feature. Copy the address to open separately. No prompts are included.</p>
+        <CopyCommand command={url} label="Copy Neuronpedia URL" />
+      </details>}
       {!data && !error && <p className={s.small}><Spinner /> Reading the feature on every prompt</p>}
       {data && (
         <>

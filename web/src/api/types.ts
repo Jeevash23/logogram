@@ -93,7 +93,7 @@ export interface ModelStatus {
 export interface Job {
   project_session?: string | null;
   id: string;
-  kind: "load_model" | "load_sae" | "run" | "add_model" | "import_corpus" | "train_sae" | "train_lens";
+  kind: "load_model" | "load_sae" | "run" | "add_model" | "import_corpus" | "train_sae" | "train_lens" | "cross_layer";
   title: string;
   status: "running" | "finished" | "failed" | "cancelled";
   run_id: string | null;
