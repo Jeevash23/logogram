@@ -265,6 +265,9 @@ export function ResultsView() {
       {manifest?.derived_from?.kind === "verification" && <p className={r.sample}>
         Verification of {manifest.derived_from.run} · {manifest.derived_from.change}
       </p>}
+      {manifest?.derived_from?.kind === "rerun" && manifest.derived_from.change && <p className={r.sample}>
+        Replay of {manifest.derived_from.run} · {manifest.derived_from.change}
+      </p>}
       {held && <p className={r.sample}>Selected on {summary?.features?.chosen_on?.length} prompts · estimated on {held.length} others. Verification keeps the original discovery order and the same reporting prompts.</p>}
       {frozen && <details className={r.sample}><summary>{frozen.length} frozen prompt rows · Show dataset indices</summary>{frozen.join(", ")}</details>}
       {warning && <div role="note" className={r.warning}><strong>Check the baseline. </strong>{warning}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 
 import pytest
 import torch
@@ -308,3 +309,76 @@ def test_pythia_precision_policy():
     assert layout(cfg)["stable_neox"]
     with pytest.raises(BackendError, match="float64"):
         weights(None, 0, 1, cfg, "mps")
+
+
+@pytest.fixture
+def served(project, tiny_backend, tmp_path, monkeypatch):
+    """The app with the test project open and the tiny model loaded."""
+    from fastapi.testclient import TestClient
+
+    from logogram.server.app import create_app
+    from logogram.server.security import SecurityConfig
+
+    monkeypatch.setattr("platformdirs.user_config_path", lambda *a, **k: tmp_path / "config")
+    monkeypatch.setattr("logogram.project.config_dir", lambda: tmp_path / "config")
+    app = create_app(SecurityConfig(token="t" * 32, port=8765), serve_web=False)
+    state = app.state.logogram
+    state.backend, state.model_status = tiny_backend, {"state": "ready"}
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    client.headers.update(
+        {"authorization": "Bearer " + "t" * 32, "origin": "http://127.0.0.1:8765"}
+    )
+    assert client.post("/api/projects/open", json={"path": str(project.root)}).status_code == 200
+    return client, state
+
+
+def test_a_distributed_replay_records_its_source_and_what_it_changed(
+    pinned, project, tiny_backend, served
+):
+    client, state = served
+    source = lg.run(pinned, project, model=tiny_backend)
+    body = {"devices": ["cpu", "cpu"], "microbatch_size": 4}
+    started = client.post(f"/api/runs/{source.id}/pipeline", json=body)
+    assert started.status_code == 200, started.text
+    deadline = time.monotonic() + 60
+    while state.job.status == "running" and time.monotonic() < deadline:
+        time.sleep(0.05)
+    replay = lg.load_run(project, started.json()["run_id"])
+    assert replay.status == "finished", replay.manifest
+    derived = replay.manifest["derived_from"]
+    assert (derived["run"], derived["kind"]) == (source.id, "rerun")
+    assert derived["change"] == (
+        "Split over 2 layer stages (cpu, cpu), in float32 with raw weights, in slices of up to "
+        "4 rows"
+    )
+    # What the split schedule can't run is refused before a run is made.
+    runs = len(project.list_runs())
+    for route, sent, says in (
+        ("robustness", {"dtype": "bfloat16"}, "pipeline microbatches"),
+        ("rerun", {}, "pipeline microbatches"),
+        ("verify", {"circuit": True, "top": 1}, "pipeline microbatches"),
+    ):
+        refused = client.post(f"/api/runs/{replay.id}/{route}", json=sent)
+        assert refused.status_code == 400 and says in refused.json()["error"], refused.text
+    from logogram.robustness import RobustnessError, robustness_spec
+
+    with pytest.raises(RobustnessError, match="pipeline microbatches"):
+        robustness_spec(replay.spec, dtype="bfloat16")
+    assert len(project.list_runs()) == runs
+
+
+def test_a_distributed_replay_refuses_stages_that_cannot_run(
+    pinned, project, tiny_backend, served, monkeypatch
+):
+    client, _ = served
+    source = lg.run(pinned, project, model=tiny_backend)
+    monkeypatch.setattr("torch.cuda.device_count", lambda: 1)
+    monkeypatch.setattr("torch.backends.mps.is_available", lambda: False)
+    for devices, says in (
+        (["cpu"] * 3, "This model has 2 layers, so choose at most 2 stages."),
+        (["cpu", "cuda:4"], "cuda:4 is unavailable"),
+        (["cpu", "mps"], "Metal is unavailable"),
+    ):
+        refused = client.post(f"/api/runs/{source.id}/pipeline", json={"devices": devices})
+        assert refused.status_code == 400 and says in refused.json()["error"], refused.text
+    assert [r.id for r in project.list_runs()] == [source.id]

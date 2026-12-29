@@ -96,7 +96,10 @@ def plan_verification(
     patch: str = "chosen",
 ) -> tuple[Spec, str]:
     """Freeze selection on discovery data before opening any confirmation file."""
+    from logogram.robustness import refuse_microbatches
     from logogram.spec import ACDC, GraphScope
+
+    refuse_microbatches(spec, "Verifying by patching")
 
     if dataset is None and (require_new_templates or prior_exposure is not None):
         raise ValueError("Template checks and prior exposure require a confirmation dataset.")

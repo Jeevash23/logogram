@@ -2340,7 +2340,12 @@ def create_app(
     @app.post("/api/runs/{run_id}/pipeline", response_model=M.StartedRun)
     def pipeline_repeat(run_id: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
         from logogram.backends.base import BackendError
-        from logogram.backends.pipeline import check_microbatch, partition, validate_experiment
+        from logogram.backends.pipeline import (
+            check_microbatch,
+            check_stages,
+            partition,
+            validate_experiment,
+        )
         from logogram.robustness import require_finished
 
         body = body or {}
@@ -2361,22 +2366,25 @@ def create_app(
         require_finished(project, run_id, "Pipeline replay")
         spec = Spec.from_path(project.readable(project.run_dir(run_id) / "spec.json"))
         validate_experiment(spec)
+        check_stages(spec.model, devices)
+        rows = body.get("microbatch_size", spec.execution.microbatch_size)
+        change = f"Split over {len(devices)} layer stages ({', '.join(devices)}), in float32 with raw weights"
+        if rows is not None:
+            change += f", in slices of up to {rows} row{'s' if rows != 1 else ''}"
         spec = spec.model_copy(
             update={
                 "model": spec.model.model_copy(
                     update={"dtype": "float32", "device": "cpu", "process_weights": False}
                 ),
                 "name": spec.name[:60].rstrip() + " · pipeline",
-                "execution": spec.execution.model_copy(
-                    update={
-                        "microbatch_size": body.get(
-                            "microbatch_size", spec.execution.microbatch_size
-                        )
-                    }
-                ),
+                "execution": spec.execution.model_copy(update={"microbatch_size": rows}),
             }
         )
-        job = state.run_spec_job(spec, pipeline_devices=devices)
+        job = state.run_spec_job(
+            spec,
+            derived_from={"run": run_id, "kind": "rerun", "change": change},
+            pipeline_devices=devices,
+        )
         return {"job": job.to_dict(), "run_id": job.run_id}
 
     @app.post("/api/runs/{run_id}/cross-layer", response_model=M.JobInfo)

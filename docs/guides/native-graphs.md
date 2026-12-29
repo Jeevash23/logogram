@@ -156,7 +156,9 @@ A single slice has no work to overlap. Smaller slices can affect rounding.
 The run saves execution.microbatch_size in its spec when enabled. The
 manifest records model.compute_dtype and model.pipeline, with start layer,
 exclusive end and device. To reproduce a run, use the saved spec and stage
-layout with the pipeline command. Omitting the CLI option preserves the
+layout with the pipeline command. A pipeline always uses raw weights in float32
+(Pythia-70M computes in float64), whatever the source run used, so its numbers can
+differ from that run's. A replay from the app records its source run and these changes. Omitting the CLI option preserves the
 saved schedule. The coordinator handles results on CPU.
 
 In Python call

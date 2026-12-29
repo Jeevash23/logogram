@@ -123,7 +123,7 @@ export function GraphReader() {
           </div>
           {["activation_patching","ablation"].includes(run.experiment.kind) && <div className={g.native}>
             <strong>Distributed replay</strong>
-            <p className={s.small}>Each stage runs a consecutive group of layers. Choose a separate GPU for each stage to distribute the work. The new run appears in History.</p>
+            <p className={s.small}>Each stage runs a consecutive group of layers. Choose a separate GPU for each stage to distribute the work. The new run appears in History. It uses raw weights in float32, whatever the source run used, so its numbers can differ.</p>
             <div className={g.options}>
               <Field label="Local stages"><Select value={stages.length} onChange={e => setStages(Array.from({length:Number(e.target.value)},(_,i) => selectedDevices[i] ?? stageDevices[i+1] ?? "cpu"))}>
                 {Array.from({length:15},(_,i) => <option key={i} value={i+2}>{i+2}</option>)}

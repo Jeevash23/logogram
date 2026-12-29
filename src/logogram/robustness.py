@@ -47,6 +47,16 @@ def require_finished(project: Any, run_id: str, action: str) -> None:
     raise RobustnessError(f"{action} needs a finished run, and this one {state}.")
 
 
+def refuse_microbatches(spec: Spec, action: str) -> None:
+    """Refuse ``action`` on a run split into pipeline microbatches: only a pipeline runs that
+    schedule, and what it would compare was measured on another one."""
+    if spec.execution.microbatch_size is not None:
+        raise RobustnessError(
+            f"{action} can't use a run split into pipeline microbatches. Use the run it was "
+            "replayed from."
+        )
+
+
 def _filled(experiment: dict[str, Any], original: Spec) -> dict[str, Any]:
     """``experiment`` with the fields that later spec versions added, where it leaves them out: no
     donor group for a resample baseline, and for a faithfulness curve the original's own frozen
@@ -69,6 +79,7 @@ def robustness_spec(
     words for the run's provenance."""
     if (experiment is None) == (dtype is None):
         raise RobustnessError("Change either the experiment or the dtype.")
+    refuse_microbatches(original, "Checking robustness")
     data = original.model_dump(mode="json")
     if dtype is not None:
         if dtype == original.model.dtype:

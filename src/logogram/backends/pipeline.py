@@ -62,9 +62,13 @@ def config(folder):
         raise BackendError(f"Invalid or unsupported model configuration. {exc}") from exc
 
 
-def weights(folder, start, end, c, device):
+def check_precision(c, device):
     if c["stable_neox"] and device == "mps":
         raise BackendError("Pythia-70M needs float64. Choose CPU on Apple silicon or indexed CUDA.")
+
+
+def weights(folder, start, end, c, device):
+    check_precision(c, device)
     single = folder / "model.safetensors"
     names = (
         [single]
@@ -114,12 +118,16 @@ def weights(folder, start, end, c, device):
     return state
 
 
+def check_device(device):
+    if device.startswith("cuda:") and int(device.split(":")[1]) >= torch.cuda.device_count():
+        raise BackendError(f"{device} is unavailable. Select a listed GPU or CPU.")
+    if device == "mps" and not torch.backends.mps.is_available():
+        raise BackendError("Metal is unavailable. Select CPU instead.")
+
+
 class Stage(Blocks):
     def __init__(self, folder, start, end, device):
-        if device.startswith("cuda:") and int(device.split(":")[1]) >= torch.cuda.device_count():
-            raise BackendError("This CUDA index is unavailable. Select a listed GPU or CPU.")
-        if device == "mps" and not torch.backends.mps.is_available():
-            raise BackendError("Metal is unavailable. Select CPU instead.")
+        check_device(device)
         c = config(folder)
         super().__init__(c, weights(folder, start, end, c, device), start, end, device)
 
@@ -281,6 +289,20 @@ def partition(n, devices):
     ):
         raise BackendError("Choose 1–16 CPU, MPS or indexed CUDA stages, at most one per layer.")
     return [(n * i // count, n * (i + 1) // count, dev) for i, dev in enumerate(devices)]
+
+
+def check_stages(ref, devices):
+    """Refuse a split that the cached model or this machine can't run, before a run is made."""
+    c = config(snapshot(ref))
+    n = c["n_layer"]
+    if len(devices) > n:
+        layers = f"{n} layer{'s' if n != 1 else ''}"
+        stages = f"{n} stage{'s' if n != 1 else ''}"
+        raise BackendError(f"This model has {layers}, so choose at most {stages}.")
+    partition(n, devices)
+    for device in devices:
+        check_device(device)
+        check_precision(c, device)
 
 
 def run_waves(n, m, advance, pool):
