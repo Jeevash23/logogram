@@ -220,7 +220,9 @@ def test_a_direct_attribution_that_stopped_early_is_not_drawn_against_all_the_pr
     kept = outcome.summary["n_prompts"]
     assert 0 < kept < 12
     total = _run(project, tiny_backend, spec_factory)
-    with pytest.raises(CompareError, match=rf"\({kept} for the direct attribution, 12 for the other\)"):
+    with pytest.raises(
+        CompareError, match=rf"\({kept} for the direct attribution, 12 for the other\)"
+    ):
         direct_against_total(project, outcome.run_id, total)
 
 
@@ -279,3 +281,26 @@ def test_head_reads_from_a_label_leaves_out_later_tokens(tiny_backend, project):
         head_reads(tiny_backend, records, heads=[(1, 0)], statistics=_statistics(), query="verb")
     with pytest.raises(ValueError, match="L9 H0 doesn't exist"):
         head_reads(tiny_backend, records, heads=[(9, 0)], statistics=_statistics())
+
+
+def test_labels_named_like_a_column_stay_labels(tiny_backend, project):
+    """A dataset may call its positions "first" and "elsewhere": they are read as any label."""
+    from logogram.analysis import head_reads
+    from logogram.datasets import load_dataset
+
+    records = load_dataset(project.datasets_dir / "ioi.jsonl")
+    named = [
+        r.model_copy(
+            update={"positions": {"first": r.positions["S2"], "elsewhere": r.positions["IO"]}}
+        )
+        for r in records
+        if r.positions
+    ]
+    given = {"heads": [(1, 2)], "statistics": _statistics()}
+    out = head_reads(tiny_backend, named, **given)
+    plain = head_reads(tiny_backend, records, **given)
+    assert [(c["key"], c["label"]) for c in out["columns"]] == [
+        ("first", False), ("elsewhere", True), ("first", True), ("elsewhere", False)
+    ]  # fmt: skip
+    at = {c["key"]: k for k, c in enumerate(plain["columns"])}
+    assert out["cells"][0][:3] == [plain["cells"][0][at[k]] for k in ("first", "IO", "S2")]

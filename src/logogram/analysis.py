@@ -408,7 +408,8 @@ def head_reads(
     columns = []
     for k, key in enumerate(keys):
         members = np.flatnonzero(~np.isnan(values[0, k]))
-        columns.append({"key": key, "label": key in at, "n": len(members)})
+        # By its place: a dataset may call a label "first" or "elsewhere" too.
+        columns.append({"key": key, "label": 0 < k < len(keys) - 1, "n": len(members)})
         if len(members) == 0:
             for row in cells:
                 row.append(None)

@@ -18,11 +18,13 @@ const AT_ONCE = 200;
 
 /** Where the strongest heads of a sweep attend: from one token, to the first token and every labelled
  * one. The model reads the prompts again for it, since a run doesn't keep attention. */
-export function HeadReadsTable({ results, dataset, n, statistics, effectLabel }: {
+export function HeadReadsTable({ results, dataset, n, measured, statistics, effectLabel }: {
   results: SiteResult[];
-  /** The run's own copy of its prompts, and how many it measured. */
+  /** The run's own copy of its prompts, and how many it reads. */
   dataset: string;
   n: number;
+  /** How many prompts its effects are from: fewer, for a run that stopped early. */
+  measured: number;
   statistics: Spec["statistics"];
   effectLabel: string;
 }) {
@@ -74,6 +76,8 @@ export function HeadReadsTable({ results, dataset, n, statistics, effectLabel }:
   const color = useMemo(() => inkScale(1, theme), [theme]);
   if (strongest.length === 0) return null;
   const labels = data?.columns.filter((c) => c.label).map((c) => c.key) ?? [];
+  // One prompt has none, nor have too few clusters or a run that resamples two crossed fields.
+  const intervals = data?.cells.some((row) => row.some((x) => x !== null && x.lo !== null));
   const heading = (c: HeadReads["columns"][number]) =>
     c.label ? c.key : c.key === "elsewhere" ? "Elsewhere" : "First token";
 
@@ -102,7 +106,7 @@ export function HeadReadsTable({ results, dataset, n, statistics, effectLabel }:
               </Select>
             </label>
             <Segmented label="Prompts read" value={which} onChange={setWhich} options={[{ value: "clean", label: "Clean" }, { value: "corrupt", label: "Corrupt" }]} />
-            <span className={s.small}>{data.n === data.n_total ? plural(data.n, "prompt") : `${count(data.n)} of ${plural(data.n_total, "prompt")}`}, mean and {Math.round(data.ci * 100)}% CI</span>
+            <span className={s.small}>{data.n === data.n_total ? plural(data.n, "prompt") : `${count(data.n)} of ${plural(data.n_total, "prompt")}`}{data.n > 1 && (intervals ? `, mean and ${Math.round(data.ci * 100)}% CI` : ", mean without an interval")}{measured < n && `. The effects are from the ${plural(measured, "prompt")} measured before the run stopped`}</span>
             {loading && <Spinner />}
             <span className={h.spacer} />
             <ScaleBar bound={1} theme={theme} kind="ink" label="Attention" />
