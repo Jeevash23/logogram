@@ -8,6 +8,7 @@ import { logogram, RING_RADIUS } from "../lib/logogram";
 import { nextPoint, placeLabels } from "../lib/scatter";
 import type { Selection } from "../lib/sites";
 import { experimentText } from "../lib/spec";
+import { labelledTicks } from "../lib/ticks";
 import { useStore } from "../store/app";
 import s from "./views.module.css";
 import d from "./DirectTotal.module.css";
@@ -45,9 +46,10 @@ export function DirectTotal({ data, direct, total, where, selection }: {
       const room = (hi - lo || 1) * 0.04;
       return [lo - room, hi + room];
     };
+    const [across, up] = [reach("total"), reach("direct")];
     const inner = { width: width - PAD.left - PAD.right, height: HEIGHT - PAD.top - PAD.bottom };
-    const x = scaleLinear().domain(reach("total")).range([0, inner.width]);
-    const y = scaleLinear().domain(reach("direct")).range([inner.height, 0]);
+    const x = scaleLinear().domain(across).range([0, inner.width]);
+    const y = scaleLinear().domain(up).range([inner.height, 0]);
     const spots = points.map((p) => ({ x: x(p.total.mean ?? 0), y: y(p.direct.mean ?? 0) }));
     const named = points.slice(0, NAMED);
     const lines = named.flatMap((p, i) => {
@@ -59,7 +61,8 @@ export function DirectTotal({ data, direct, total, where, selection }: {
     });
     lines.push({ x0: 0, x1: inner.width, y0: y(0) - 0.5, y1: y(0) + 0.5 }, { x0: x(0) - 0.5, x1: x(0) + 0.5, y0: 0, y1: inner.height });
     const labels = placeLabels(named.map((p, at) => ({ at, width: p.label.length * CHAR })), spots, inner, lines);
-    return { inner, x, y, spots, labels };
+    const ticks = { x: labelledTicks(across[0], across[1], Math.max(3, Math.floor(inner.width / 110))), y: labelledTicks(up[0], up[1], 6) };
+    return { inner, x, y, spots, labels, ticks };
   }, [width, points]);
 
   const active = focused && chosen < 0 ? 0 : chosen;
@@ -91,16 +94,16 @@ export function DirectTotal({ data, direct, total, where, selection }: {
             }}
           >
             <g transform={`translate(${PAD.left} ${PAD.top})`}>
-              {plot.x.ticks(Math.max(3, Math.floor(plot.inner.width / 110))).map((t) => (
-                <g key={t} transform={`translate(${plot.x(t)} 0)`}>
+              {plot.ticks.x.map((t) => (
+                <g key={t.value} transform={`translate(${plot.x(t.value)} 0)`}>
                   <line y2={plot.inner.height} className={d.grid} />
-                  <text y={plot.inner.height + 16} textAnchor="middle" className={d.tick}>{plot.x.tickFormat(6)(t)}</text>
+                  <text y={plot.inner.height + 16} textAnchor="middle" className={d.tick}>{t.text}</text>
                 </g>
               ))}
-              {plot.y.ticks(6).map((t) => (
-                <g key={t} transform={`translate(0 ${plot.y(t)})`}>
+              {plot.ticks.y.map((t) => (
+                <g key={t.value} transform={`translate(0 ${plot.y(t.value)})`}>
                   <line x2={plot.inner.width} className={d.grid} />
-                  <text x={-8} dy="0.32em" textAnchor="end" className={d.tick}>{plot.y.tickFormat(6)(t)}</text>
+                  <text x={-8} dy="0.32em" textAnchor="end" className={d.tick}>{t.text}</text>
                 </g>
               ))}
               <line x1={plot.x(0)} x2={plot.x(0)} y2={plot.inner.height} className={d.zero} />

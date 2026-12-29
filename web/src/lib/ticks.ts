@@ -25,6 +25,14 @@ export function logitAxis(values: number[]): { min: number; max: number; ticks: 
   return { min, max, ticks, digits: Math.max(0, -Math.floor(Math.log10(ticks[1] - ticks[0]) + 1e-9)) };
 }
 
+/** About `count` round ticks between two values, each with its label. The decimals come from the ticks
+ * drawn: a label made for another number of ticks can round two of them to the same number. */
+export function labelledTicks(lo: number, hi: number, count: number): { value: number; text: string }[] {
+  const scale = scaleLinear().domain([lo, hi]);
+  const text = scale.tickFormat(count);
+  return scale.ticks(count).map((value) => ({ value, text: text(value) }));
+}
+
 /** Three or four round ticks between two values (zero, when it is between them, always one): few
  * enough to stay apart under a narrow plot. Each has its label, with the decimals the step needs. */
 export function fewTicks(lo: number, hi: number, most = 4): { value: number; text: string }[] {
