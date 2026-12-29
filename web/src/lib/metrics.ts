@@ -1,7 +1,7 @@
 // What a run measures, in words (mirroring METRIC_LABELS and describe_metric in
 // src/logogram/spec.py), and what each metric can read.
 
-import type { MetricKind, MetricSpec, Normalization, Side, TaskInfo } from "../api/types";
+import type { MetricKind, Normalization, Side, TaskInfo } from "../api/types";
 import { num, plural } from "./format";
 
 export interface MetricWords {
@@ -88,19 +88,6 @@ export function metricWords(metric: { kind?: string | null; target?: Side | null
     };
   }
   return words;
-}
-
-/** The metric in a sentence, as describe_metric in spec.py writes it. */
-export function describeMetric(metric: MetricSpec | null): string {
-  if (!metric) return "no metric: the probes read the activations, not the output";
-  if (metric.kind === "kl") return `KL divergence from the ${metric.target} prompt's next-token distribution`;
-  if (metric.kind === "readout") {
-    const u = metric.unit;
-    const what = u.kind === "neuron" ? `neuron ${u.neuron} of L${u.layer}'s MLP` : u.kind === "direction" ? `the ${u.site} of L${u.layer} along the direction ${u.direction.name}` : `SAE feature ${u.feature}`;
-    const where = metric.position.kind === "last" ? "the last token" : metric.position.kind === "index" ? `token index ${metric.position.index}` : `position ${metric.position.label}`;
-    return `${what} at ${where}`;
-  }
-  return metric.kind === "logit_diff" ? `${METRICS.logit_diff.formula} at the last position` : METRICS[metric.kind].formula;
 }
 
 /** The metric that reads a task's answers with these options (TaskInfo.recommended_metric in
