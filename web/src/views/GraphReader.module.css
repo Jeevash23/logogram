@@ -26,3 +26,8 @@
 .native p { margin:0; line-height:1.55; }
 .native button { justify-self:start; }
 .options { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:12px; }
+/* The answer's parts beside the live check, on one scale. */
+.measured { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px 40px; align-items: start; }
+.chart { display: grid; gap: 10px; min-width: 0; }
+.chart h2 { font-size: var(--text-sm); font-weight: 600; letter-spacing: normal; }
+@container (max-width: 760px) { .measured { grid-template-columns: minmax(0, 1fr); } }

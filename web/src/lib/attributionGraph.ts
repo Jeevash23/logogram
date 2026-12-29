@@ -1,4 +1,6 @@
 import type { ModelInfo, SAEInfo, SiteResult, Spec } from "../api/types";
+import { num, signed } from "./format";
+import { ERROR_OVER_ANSWER } from "./thresholds";
 
 export const GRAPH_BYTES = 16 * 1024 * 1024;
 export type GraphNode = {
@@ -60,6 +62,44 @@ export function parseGraph(text: string): GraphData {
     }
   }
   return graph;
+}
+
+/** What each kind of node contributes to a cross-layer graph's answer, in logits. The links into the
+ * answer add up to its logit difference, so these do. */
+export function answerParts(graph: GraphData): { features: number; embeddings: number; biases: number; error: number } {
+  const target = graph.nodes.find((n) => n.is_target_logit)?.node_id;
+  const kind = new Map(graph.nodes.map((n) => [n.node_id, n.feature_type]));
+  const sum = (type: string) =>
+    graph.links.reduce((total, e) => (e.target === target && kind.get(e.source) === type ? total + e.weight : total), 0);
+  return {
+    features: sum("cross-layer transcoder"),
+    embeddings: sum("embedding + position"),
+    biases: sum("affine biases"),
+    error: sum("MLP reconstruction error"),
+  };
+}
+
+/** Why a cross-layer graph shouldn't be read as an explanation of its answer, most serious first:
+ * its error outweighs the answer, or the live model moved the other way than it predicts. */
+export function graphCautions(m: GraphData["metadata"]): { title: string; detail: string }[] {
+  const out: { title: string; detail: string }[] = [];
+  const answer = Math.abs(m.logit_gap ?? 0);
+  const error = m.error_contribution ?? 0;
+  if (Math.abs(error) > ERROR_OVER_ANSWER * answer) {
+    const times = answer > 0 ? `${num(Math.abs(error) / answer, 1)} times the size of the answer` : "where the answer is 0";
+    out.push({
+      title: "The features do not explain this answer",
+      detail: `Reconstruction error contributes ${signed(error, 3)} logits, ${times}. The cutoff is ${num(ERROR_OVER_ANSWER, 1)}. Above it, what the transcoder missed outweighs what the graph is about.`,
+    });
+  }
+  const check = m.intervention;
+  if (check && check.direct_prediction * check.observed_delta < 0) {
+    out.push({
+      title: "The live model moved the other way",
+      detail: `Without ${check.node}, the graph predicts a change of ${signed(check.direct_prediction, 3)} logits. The model changed by ${signed(check.observed_delta, 3)}. The graph holds attention patterns and normalization scales fixed, and the live model recomputes them.`,
+    });
+  }
+  return out;
 }
 
 /** A compact, prompt-free interchange view of the reported component edges. */

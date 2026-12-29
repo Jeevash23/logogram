@@ -1,0 +1,53 @@
+/* Name, number and bar in three columns, so the numbers line up and every bar starts at one zero. */
+.bars {
+  display: grid;
+  grid-template-columns: max-content max-content minmax(120px, 1fr);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.bars dt,
+.bars dd {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0 14px 0 0;
+  min-height: 26px;
+}
+
+.bars .track {
+  padding: 0;
+}
+
+.bars .value {
+  justify-content: flex-end;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+}
+
+.bars .total {
+  border-top: 1px solid var(--text);
+  font-weight: 640;
+}
+
+.scale {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  min-height: 14px;
+}
+
+.zero {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: 1px dashed var(--faint);
+}
+
+.bar {
+  position: absolute;
+  top: 50%;
+  height: 8px;
+  margin-top: -4px;
+}

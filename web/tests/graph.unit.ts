@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { parseGraph, featureURL } from "../src/lib/attributionGraph";
+import { answerParts, graphCautions, parseGraph, featureURL } from "../src/lib/attributionGraph";
 import type { ModelInfo, SAEInfo } from "../src/api/types";
 
 const graph = {
@@ -42,4 +42,28 @@ test("native graph metadata requires a real intervention target and finite measu
   expect(read({}).metadata.intervention).toEqual(intervention);
   for (const change of [{ intervention: { ...intervention, node: "missing" } }, {error_contribution: null},
     { fit_dataset_sha256: {} }, { logit_gap: "1" }]) expect(() => read(change)).toThrow();
+});
+
+test("a graph says what its answer is made of, and when it doesn't explain it", () => {
+  const nodes = [
+    { node_id: "f", layer: "0", ctx_idx: 0, feature_type: "cross-layer transcoder" },
+    { node_id: "t", layer: "input", ctx_idx: 0, feature_type: "embedding + position" },
+    { node_id: "b", layer: "constant", ctx_idx: 0, feature_type: "affine biases" },
+    { node_id: "e", layer: "0", ctx_idx: 0, feature_type: "MLP reconstruction error" },
+    { node_id: "y", layer: "logits", ctx_idx: 1, feature_type: "logit difference", is_target_logit: true },
+  ];
+  const links = [["f", -3], ["t", 1], ["b", -0.25], ["e", 3.5]].map(([source, weight]) => ({ source: source as string, target: "y", weight: weight as number }));
+  const metadata = { ...graph.metadata, scan: "logogram-clt", logit_gap: 1.25, error_contribution: 3.5, intervention: null };
+  // A link between two other nodes is no part of the answer.
+  const parts = answerParts({ metadata, nodes, links: [...links, { source: "t", target: "f", weight: 9 }] });
+  expect(parts).toEqual({ features: -3, embeddings: 1, biases: -0.25, error: 3.5 });
+  expect(Object.values(parts).reduce((a, b) => a + b)).toBeCloseTo(metadata.logit_gap);
+
+  const titles = (change: object) => graphCautions({ ...metadata, ...change }).map((c) => c.title);
+  expect(titles({})).toEqual(["The features do not explain this answer"]);
+  expect(graphCautions(metadata)[0].detail).toContain("+3.500 logits, 2.8 times the size of the answer. The cutoff is 1.0.");
+  expect(titles({ error_contribution: -1.2 })).toEqual([]);
+  const check = { node: "f", direct_prediction: 0.5, observed_delta: -1.5, patched_logit_gap: 0 };
+  expect(titles({ error_contribution: 0.1, intervention: check })).toEqual(["The live model moved the other way"]);
+  expect(titles({ error_contribution: 0.1, intervention: { ...check, observed_delta: 0.4 } })).toEqual([]);
 });

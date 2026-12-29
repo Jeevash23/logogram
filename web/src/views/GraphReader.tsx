@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Callout, Field, Input, Select } from "../components/ui";
 import { ScaleBar } from "../components/Heatmap/ScaleBar";
-import { GRAPH_BYTES, parseGraph, type GraphData } from "../lib/attributionGraph";
+import { SignedBars } from "../components/SignedBars";
+import { answerParts, GRAPH_BYTES, graphCautions, parseGraph, type GraphData } from "../lib/attributionGraph";
 import { divergingScale, niceBound } from "../lib/color";
-import { signed } from "../lib/format";
+import { signed, visibleToken } from "../lib/format";
 import { indexedGpus } from "../lib/devices";
 import { api } from "../api/client";
 import { downloadBlob } from "../lib/export";
@@ -159,6 +160,41 @@ export function GraphReader() {
   </details>;
 }
 
+/** What the graph's answer is made of, and what the live model did, with anything that stops the
+ * graph from being read as an explanation said first. */
+function Measurements({ graph, onVisit }: { graph: GraphData; onVisit: (id: string) => void }) {
+  const m = graph.metadata;
+  const parts = useMemo(() => answerParts(graph), [graph]);
+  const check = m.intervention;
+  const bound = niceBound([...Object.values(parts), m.logit_gap!, check?.direct_prediction, check?.observed_delta], 0.001);
+  return <>
+    {graphCautions(m).map(c => <Callout key={c.title} title={c.title}>{c.detail}</Callout>)}
+    <div className={g.measured}>
+      <div className={g.chart}>
+        <h2>What adds up to the answer</h2>
+        <SignedBars label={`Contributions to the logit of ${m.answer} minus ${m.distractor}`} bound={bound} rows={[
+          { label: "Features", value: parts.features },
+          { label: "Embeddings", value: parts.embeddings },
+          { label: "Biases", value: parts.biases },
+          { label: "Reconstruction error", value: parts.error },
+          { label: "Answer", value: m.logit_gap!, total: true },
+        ]} />
+        <p className={s.small}>Logits. To the right favors {visibleToken(m.answer)}, to the left {visibleToken(m.distractor)}.</p>
+      </div>
+      {check && <div className={g.chart}>
+        <h2>With {check.node} subtracted</h2>
+        <SignedBars label={`Change in the answer without ${check.node}`} bound={bound} rows={[
+          { label: "The graph predicts", value: check.direct_prediction },
+          { label: "The live model", value: check.observed_delta },
+        ]} />
+        <p className={s.small}>Change in logits, on the same scale. It is the feature with the strongest direct link to the answer.</p>
+        <Button size="small" onClick={() => onVisit(check.node)}>Inspect {check.node}</Button>
+      </div>}
+    </div>
+    <p className={s.small}>{m.active_nodes} active feature nodes · fitted on {m.training_tokens} tokens · MLP reconstruction score {m.reconstruction_score == null ? "undefined" : signed(m.reconstruction_score, 3)}, where 1 is exact and 0 is the training mean · links into a node add up to within {m.max_reconstruction_error!.toExponential(1)}</p>
+  </>;
+}
+
 function Explorer({ graph, file }: { graph: GraphData; file: string }) {
   const theme = useStore(st => st.theme);
   const { nodes, links, metadata: m } = graph;
@@ -192,14 +228,7 @@ function Explorer({ graph, file }: { graph: GraphData; file: string }) {
   return <>
     <p><strong>{m.slug}</strong> · {m.model ?? "Model unspecified"} · {m.scan} · {nodes.length} nodes · {links.length} links</p>
     {m.scan === "logogram-clt" && <section aria-label="Cross-layer measurements" className={g.native}>
-      <strong>{m.answer} vs {m.distractor} · {signed(m.logit_gap!, 3)} logits</strong>
-      <p>{m.active_nodes} active feature nodes · {m.training_tokens} fitting tokens. MLP reconstruction score {m.reconstruction_score == null ? "undefined" : signed(m.reconstruction_score, 3)} relative to the training mean. Error nodes contribute {signed(m.error_contribution!,3)} logits.</p>
-      {m.intervention && <>
-        <p>Subtracting the strongest direct feature’s decoder writes at every destination gives a direct prediction of {signed(m.intervention.direct_prediction,3)} logits. The live model changed by <strong>{signed(m.intervention.observed_delta,3)}</strong>.</p>
-        {m.intervention.direct_prediction * m.intervention.observed_delta < 0 && <Callout tone="info">Opposite directions. The graph freezes attention patterns and normalization scales. The live model recomputes downstream responses.</Callout>}
-        <Button onClick={() => visit(m.intervention!.node)}>Inspect {m.intervention.node}</Button>
-      </>}
-      <small>Maximum error summing incoming links · {m.max_reconstruction_error!.toExponential(2)}</small>
+      <Measurements graph={graph} onVisit={visit} />
     </section>}
     <details><summary>Graph provenance</summary>{file} · {m.transcoder_list?.join(", ") || "No transcoder list supplied"}{m.revision && <p>Model revision · {m.revision}</p>}
       {m.architecture && m.block_structure && m.accumulation && <p>{m.architecture} · {m.block_structure} blocks · fit on {m.fit_device} · trace on {m.device} · {m.accumulation} accumulation</p>}
