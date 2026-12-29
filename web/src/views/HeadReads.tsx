@@ -77,6 +77,8 @@ export function HeadReadsTable({ results, dataset, n, measured, statistics, effe
   if (strongest.length === 0) return null;
   const labels = data?.columns.filter((c) => c.label).map((c) => c.key) ?? [];
   // One prompt has none, nor have too few clusters or a run that resamples two crossed fields.
+  // While another token or prompt is read, the cells wait: the old numbers aren't what the choices say.
+  const current = data?.query === query && data.which === which;
   const intervals = data?.cells.some((row) => row.some((x) => x !== null && x.lo !== null));
   const heading = (c: HeadReads["columns"][number]) =>
     c.label ? c.key : c.key === "elsewhere" ? "Elsewhere" : "First token";
@@ -134,6 +136,7 @@ export function HeadReadsTable({ results, dataset, n, measured, statistics, effe
                     </th>
                     <td>{signed(site.effect.mean)}<small>{site.effect.lo === null ? "" : ci(site.effect.lo, site.effect.hi)}</small></td>
                     {data.cells[r]?.map((cell, i) => {
+                      if (!current) return <td key={i} className={h.none}>…</td>;
                       if (!cell || cell.mean === null) return <td key={i} className={h.none}>later</td>;
                       const fill = color(cell.mean);
                       return <td key={i} style={{ background: fill, color: textOn(fill) }}>{num(cell.mean)}<small>{cell.lo === null ? "" : ci(cell.lo, cell.hi)}</small></td>;

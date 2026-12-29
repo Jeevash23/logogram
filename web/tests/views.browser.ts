@@ -153,7 +153,16 @@ test("the strongest heads' attention is read at the prompts' labels, from the la
   expect(Math.abs(cells.reduce((a, b) => a + b, 0) - 1)).toBeLessThan(0.05);
   expect(end).toBeGreaterThanOrEqual(0);
   // From S2 the last token comes later, so no head can read it.
+  // Until the answer comes, no cell shows what was read from the last token.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route(/\/api\/heads\/reads$/, async (route) => {
+    await held;
+    await route.continue();
+  });
   await section.getByLabel("From").selectOption("S2");
+  await expect(row.getByRole("cell").nth(1)).toHaveText("…");
+  answer();
   await expect(row.getByRole("cell").nth(5)).toHaveText("later");
   // A head is chosen from its row.
   const name = await row.getByRole("button").innerText();

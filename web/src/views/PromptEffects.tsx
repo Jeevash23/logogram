@@ -48,7 +48,7 @@ export function PromptEffects({ runId, value, effectLabel, short, theme, ciLevel
       cancelled = true;
     };
   }, [runId, value]);
-  const shown = data?.run_id === runId ? data : null;
+  const shown = data?.run_id === runId && data.value === value ? data : null;
 
   const orders = useMemo(() => (shown ? promptOrders(shown) : []), [shown]);
   const by = order && orders.some((o) => o.value === order) ? order : orders[0]?.value ?? "index";
