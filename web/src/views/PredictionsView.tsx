@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "../api/client";
 import type { LensRef, PredictionReport, PredictionSettings, TrainedLens } from "../api/types";
 import { Button, Callout, Empty, Field, Input, Segmented, Select, Spinner } from "../components/ui";
 import { font, prepareCanvas, useChromeColors, useElementSize } from "../lib/canvas";
 import { analysisSourceFor, predictionSettingsKey } from "../lib/analysis";
+import { probabilityAxis } from "../lib/ticks";
 import { pct, signed, visibleToken } from "../lib/format";
 import { trainedOnText } from "../lib/training";
 import { useActiveRun, useAnalysisContext } from "../lib/hooks";
@@ -98,7 +99,8 @@ export function PredictionsView() {
     {!data && (model.state !== "ready" ? <Empty title="Load the model to inspect its layer predictions" action={<Button onClick={() => useStore.setState({ modelDialogOpen: true })}>Load a model</Button>}>This view computes a diagnostic using the model’s actual weights.</Empty> : !supported ? <Callout>Per-layer predictions need the model’s final normalization and unembedding to reproduce its output. For the loaded model they didn’t when it loaded, so this diagnostic would misdescribe it.</Callout> : !dataset ? <Empty title="Choose prompts first" action={<Button onClick={() => useStore.getState().setView("prompts")}>Set up prompts</Button>}>The diagnostic uses one prompt from the selected dataset.</Empty> : null)}
     {loading && <Spinner label="Projecting each layer’s residual output…" />}
     {data && <>
-      <div className={p.reportHeading}><div><h2>Prompt {data.index} · token {data.position} <span>{visibleToken(data.tokens[data.position])}</span></h2><p className={s.small}>{data.settings.which} input · batch members {data.batch_members.join(", ")} · {data.layers.length} layers{data.lens ? ` · tuned lens ${data.lens.name} (${data.lens.sha256.slice(0, 12)}), translators for layers ${data.lens.layers.join(", ")}` : " · logit lens"}</p></div><Button disabled={selectedLayer === undefined} onClick={() => { if (selectedLayer !== undefined) selectLayer(selectedLayer); useStore.setState({ exploreMode: "layer" }); useStore.getState().setView("explore"); }}>Open selected layer</Button></div>
+      <div className={p.reportHeading}><div><h2>Prompt {data.index} · token {data.position} <span>{visibleToken(data.tokens[data.position])}</span></h2><p className={s.small}>{data.settings.which} input · {data.layers.length} layers{data.lens ? ` · tuned lens ${data.lens.name} (${data.lens.sha256.slice(0, 12)}), translators for layers ${data.lens.layers.join(", ")}` : " · logit lens"}</p>
+        <details className={p.batch}><summary title={`Prompts ${data.batch_members.join(", ")}`}>batch of {data.batch_members.length}</summary>The prompts measured together: {data.batch_members.join(", ")}. Another batch can change the last digits.</details></div><Button disabled={selectedLayer === undefined} onClick={() => { if (selectedLayer !== undefined) selectLayer(selectedLayer); useStore.setState({ exploreMode: "layer" }); useStore.getState().setView("explore"); }}>Open selected layer</Button></div>
       {data.position !== data.tokens.length - 1 && <Callout>The answer and distractor below are the dataset’s reference tokens. At this earlier position, they are not necessarily the expected next token.</Callout>}
       {data.answer_reading === "set" && <p className={s.small}>The answer and distractor are sets of tokens: each layer’s probability is summed over a set’s members.</p>}
       {data.answer_reading === "first_token" && <Callout>The answer or distractor is several tokens. The lens predicts one token, so it reads the probability of each one’s first token only.</Callout>}
@@ -114,18 +116,17 @@ function PredictionTrace({ data, selectedLayer }: { data: PredictionReport; sele
   const canvas = useRef<HTMLCanvasElement>(null);
   const { width } = useElementSize(host);
   const colors = useChromeColors();
-  const max = Math.min(1, Math.max(.01, Math.ceil(Math.max(...data.layers.flatMap(l => [l.answer_prob, l.distractor_prob])) * 100) / 100));
+  const axis = useMemo(() => probabilityAxis(Math.max(...data.layers.flatMap(l => [l.answer_prob, l.distractor_prob]))), [data]);
   useEffect(() => {
     if (!canvas.current || width < 1) return;
     const height = 215, left = 52, right = 20, top = 16, bottom = 30;
     const ctx = prepareCanvas(canvas.current, width, height);
     if (!ctx) return;
     const x = (i: number) => left + i / Math.max(1, data.layers.length - 1) * (width - left - right);
-    const y = (v: number) => top + (1 - v / max) * (height - top - bottom);
+    const y = (v: number) => top + (1 - v / axis.max) * (height - top - bottom);
     ctx.font = font(colors, 11, 450); ctx.textAlign = "right"; ctx.textBaseline = "middle";
-    for (let i = 0; i <= 4; i++) {
-      const value = max * i / 4;
-      ctx.fillStyle = colors.muted; ctx.fillText(pct(value, max <= .04 ? 2 : 1), left - 10, y(value));
+    for (const value of axis.ticks) {
+      ctx.fillStyle = colors.muted; ctx.fillText(pct(value, axis.digits), left - 10, y(value));
       ctx.strokeStyle = colors.lineSoft; ctx.beginPath(); ctx.moveTo(left, y(value)); ctx.lineTo(width - right, y(value)); ctx.stroke();
     }
     if (selectedLayer !== undefined && selectedLayer < data.layers.length) { ctx.strokeStyle = colors.muted; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(x(selectedLayer), top); ctx.lineTo(x(selectedLayer), height - bottom); ctx.stroke(); ctx.setLineDash([]); }
@@ -138,8 +139,8 @@ function PredictionTrace({ data, selectedLayer }: { data: PredictionReport; sele
     ctx.font = font(colors, 11, 450); ctx.fillStyle = colors.muted; ctx.textAlign = "center";
     const every = Math.max(1, Math.ceil(data.layers.length / Math.max(2, Math.floor(width / 55))));
     data.layers.forEach((layer, i) => { if (i % every === 0 || i === data.layers.length - 1) ctx.fillText(`L${layer.layer}`, x(i), height - 10); });
-  }, [width, data, selectedLayer, colors, max]);
-  return <div className={p.trace} ref={host}><div className={p.legend}><span><i />Answer · {visibleToken(data.answer)}</span><span><i className={p.dashed} />Distractor · {visibleToken(data.distractor)}</span><span className={s.faint}>Projected probability · 0–{pct(max, max <= .04 ? 2 : 0)}</span></div><canvas ref={canvas} role="img" aria-label="Projected answer and distractor probability by layer. Exact values and layer selection are in the table below." /></div>;
+  }, [width, data, selectedLayer, colors, axis]);
+  return <div className={p.trace} ref={host}><div className={p.legend}><span><i />Answer · {visibleToken(data.answer)}</span><span><i className={p.dashed} />Distractor · {visibleToken(data.distractor)}</span><span className={s.faint}>Projected probability</span></div><canvas ref={canvas} role="img" aria-label="Projected answer and distractor probability by layer. Exact values and layer selection are in the table below." /></div>;
 }
 
 /** The tuned lenses trained in the project, each saying whether it reads the loaded model; read

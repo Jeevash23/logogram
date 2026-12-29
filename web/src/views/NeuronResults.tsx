@@ -29,6 +29,7 @@ export function NeuronResults({
   metric,
   color,
   bound,
+  effectLabel,
   ciLevel,
   selectedIndex,
   onSelect,
@@ -42,6 +43,8 @@ export function NeuronResults({
   metric: "effect" | "delta";
   color: ColorScale;
   bound: number;
+  /** What the effects are, for the axis of the strongest. */
+  effectLabel: string;
   ciLevel: number;
   selectedIndex: number | null;
   onSelect: (site: SiteResult) => void;
@@ -72,6 +75,7 @@ export function NeuronResults({
           color={color}
           bound={bound}
           ciLevel={ciLevel}
+          effectLabel={effectLabel}
           selectedIndex={selectedIndex}
           onSelect={onSelect}
           flagged={flagged}
@@ -91,6 +95,7 @@ function NeuronLayer({
   color,
   bound,
   ciLevel,
+  effectLabel,
   selectedIndex,
   onSelect,
   flagged,
@@ -104,6 +109,7 @@ function NeuronLayer({
   color: ColorScale;
   bound: number;
   ciLevel: number;
+  effectLabel: string;
   selectedIndex: number | null;
   onSelect: (site: SiteResult) => void;
   flagged: Set<number>;
@@ -153,6 +159,7 @@ function NeuronLayer({
               flagged={flagged}
               limit={more ? LISTED_MORE : LISTED}
               ciLevel={ciLevel}
+              measure={effectLabel}
             />
             {measured.length > LISTED && (
               <Button size="small" variant="ghost" className={n.more} onClick={() => setMore(!more)} aria-expanded={more}>

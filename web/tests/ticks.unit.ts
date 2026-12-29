@@ -1,0 +1,29 @@
+import { expect, test } from "@playwright/test";
+
+import { pct } from "../src/lib/format";
+import { fewTicks, probabilityAxis } from "../src/lib/ticks";
+
+test("a probability axis has round ticks that cover the data", () => {
+  const labels = (largest: number) => {
+    const { max, ticks, digits } = probabilityAxis(largest);
+    expect(max).toBeGreaterThanOrEqual(Math.min(1, largest));
+    return ticks.map((t) => pct(t, digits));
+  };
+  expect(labels(0.937)).toEqual(["0%", "20%", "40%", "60%", "80%", "100%"]);
+  expect(labels(1)).toEqual(["0%", "20%", "40%", "60%", "80%", "100%"]);
+  expect(labels(0.27)).toEqual(["0%", "10%", "20%", "30%"]);
+  expect(labels(0.0132)).toEqual(["0.0%", "0.5%", "1.0%", "1.5%"]);
+  expect(labels(0)).toEqual(["0.0%", "0.2%", "0.4%", "0.6%", "0.8%", "1.0%"]);
+});
+
+test("a narrow plot gets three or four round ticks, zero among them", () => {
+  const labels = (lo: number, hi: number) => fewTicks(lo, hi).map((t) => t.text);
+  expect(labels(-0.65, 0.5)).toEqual(["−0.4", "0.0", "0.4"]);
+  expect(labels(0, 0.33)).toEqual(["0.0", "0.1", "0.2", "0.3"]);
+  expect(labels(-5.4, 5.6)).toEqual(["−4", "0", "4"]);
+  for (const [lo, hi] of [[-1, 0], [0, 1], [-0.03, 0.9], [-12, 3], [0, 0.007]]) {
+    const n = labels(lo, hi).length;
+    expect(n, `${lo} to ${hi}`).toBeGreaterThanOrEqual(3);
+    expect(n).toBeLessThanOrEqual(4);
+  }
+});

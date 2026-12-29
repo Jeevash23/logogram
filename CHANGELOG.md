@@ -59,6 +59,8 @@ runs that can be packed up and passed on. Specs are version 7.
 - **Dialogs keep their buttons in view** while what is above them scrolls. Load a model says how
   loading went beside its buttons, once, and its main button is Done when the chosen model is
   loaded.
+- The plot of the strongest effects has an axis with numbers and the measure's name. Layer
+  predictions have round ticks, and give the batch by its size with its prompts on request.
 - The prompt counter reads "Prompt 20 · 32 prompts". The number is the prompt's index in its
   dataset, counted from 0, as in specs, exports and every other view.
 - The README is shorter. What it held is now in the [handbook](docs/handbook.md).

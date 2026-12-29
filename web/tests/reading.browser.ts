@@ -160,3 +160,15 @@ test("the model dialog keeps its buttons in view, says a failure once, and is do
   await done.click();
   await expect(dialog).toBeHidden();
 });
+
+test("the strongest effects are read on an axis with numbers and a name", async ({ page }) => {
+  await openResults(page);
+  const plot = page.getByRole("main").getByText("Largest effects", { exact: true }).locator("xpath=../..");
+  await plot.scrollIntoViewIfNeeded();
+  const ticks = await plot.locator('[aria-hidden="true"] > span > span').filter({ hasText: /^−?\d+(\.\d+)?$/ }).evaluateAll((all) =>
+    all.map((e) => ({ text: e.textContent, left: e.getBoundingClientRect().left, right: e.getBoundingClientRect().right })));
+  expect(ticks.length).toBeGreaterThanOrEqual(3);
+  expect(ticks.map((t) => Number(t.text?.replace("−", "-")))).toContain(0);
+  for (let i = 1; i < ticks.length; i++) expect(ticks[i].left).toBeGreaterThan(ticks[i - 1].right);
+  await expect(plot.getByText("Normalized effect", { exact: true })).toBeVisible();
+});

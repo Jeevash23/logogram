@@ -501,6 +501,7 @@ export function ResultsView() {
             metric={metric}
             color={color}
             bound={bound}
+            effectLabel={words.effect}
             ciLevel={run.ciLevel}
             selectedIndex={selectedSite?.index ?? null}
             onSelect={(site) => select(selectionOfSite(site))}
@@ -585,12 +586,12 @@ export function ResultsView() {
                 label={`${capitalize(words.mean)} of each ${layout.kind === "heads" ? "head" : layout.site === "q" ? "query" : layout.site === "v" ? "value" : "key"}`}
               />
             )}
-            <Forest ciLevel={run.ciLevel} results={resultList} selectedIndex={selectedSite?.index ?? null} onSelect={(site) => select(selectionOfSite(site))} flagged={flagged} />
+            <Forest measure={words.effect} ciLevel={run.ciLevel} results={resultList} selectedIndex={selectedSite?.index ?? null} onSelect={(site) => select(selectionOfSite(site))} flagged={flagged} />
           </div>
         </div>
       )}
       {layout?.kind === "sites" && (
-        <Forest ciLevel={run.ciLevel} results={resultList} selectedIndex={selectedSite?.index ?? null} onSelect={(site) => select(selectionOfSite(site))} flagged={flagged} limit={50} />
+        <Forest measure={words.effect} ciLevel={run.ciLevel} results={resultList} selectedIndex={selectedSite?.index ?? null} onSelect={(site) => select(selectionOfSite(site))} flagged={flagged} limit={50} />
       )}
       {summary?.steering?.feature && <SteeredFeature feature={summary.steering.feature} trained={summary.steering.train.length} />}
       {run.detail?.continuations && <Continuations data={run.detail.continuations} selectedRow={selectedSite?.row ?? null} />}

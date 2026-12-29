@@ -2,6 +2,7 @@ import { useMemo } from "react";
 
 import type { SiteResult } from "../api/types";
 import { signed } from "../lib/format";
+import { fewTicks } from "../lib/ticks";
 import f from "./Forest.module.css";
 
 /** The mark a flagged site carries on maps and in lists: an ink corner, as on its map cell. */
@@ -17,6 +18,7 @@ export function Forest({
   flagged,
   limit = 12,
   ciLevel,
+  measure,
 }: {
   results: SiteResult[];
   selectedIndex: number | null;
@@ -24,6 +26,8 @@ export function Forest({
   flagged?: Set<number>;
   limit?: number;
   ciLevel: number;
+  /** What the values are, named under the axis. */
+  measure: string;
 }) {
   const top = useMemo(
     () =>
@@ -95,6 +99,15 @@ export function Forest({
           <span className={f.value}>{signed(site.effect.mean, 2)}</span>
         </button>
       ))}
+      <div className={f.axis} aria-hidden="true">
+        <span />
+        <span className={f.ticks}>
+          {fewTicks(lo, hi).map((t) => (
+            <span key={t.value} className={f.tick} style={{ left: `${x(t.value)}%` }}>{t.text}</span>
+          ))}
+          <span className={f.measure}>{measure}</span>
+        </span>
+      </div>
     </div>
   );
 }
