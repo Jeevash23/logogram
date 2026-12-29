@@ -405,6 +405,7 @@ export function Dialog({
   description,
   children,
   footer,
+  footerNote,
   wide,
   large,
   onEscapeKeyDown,
@@ -416,6 +417,8 @@ export function Dialog({
   description?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  /** What the actions led to (progress, a failure, what is done), above them and always in view. */
+  footerNote?: ReactNode;
   wide?: boolean;
   /** Wider and taller than wide: a page to read with figures, such as the guide. */
   large?: boolean;
@@ -448,7 +451,12 @@ export function Dialog({
             </RadixDialog.Close>
           </div>
           <div className={s.dialogBody}>{children}</div>
-          {footer && <div className={s.dialogFooter}>{footer}</div>}
+          {footer && (
+            <div className={s.dialogFooter}>
+              {footerNote && <div className={s.dialogFooterNote}>{footerNote}</div>}
+              {footer}
+            </div>
+          )}
         </RadixDialog.Content>
       </RadixDialog.Portal>
     </RadixDialog.Root>

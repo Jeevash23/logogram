@@ -161,6 +161,7 @@
   display: flex;
   flex-direction: column;
   height: min(70vh, 720px);
+  flex-shrink: 1; /* its lists scroll, not the dialog around them */
   min-height: 300px;
 }
 

@@ -56,6 +56,9 @@ runs that can be packed up and passed on. Specs are version 7.
   and preference flips. The clean and corrupt scores and their gap are in the method line, and a
   weak baseline is named above the map and on exported figures. **More** holds Rerun, Sweep, the
   spec and the exports. The token strip starts closed for a run at every position.
+- **Dialogs keep their buttons in view** while what is above them scrolls. Load a model says how
+  loading went beside its buttons, once, and its main button is Done when the chosen model is
+  loaded.
 - The prompt counter reads "Prompt 20 · 32 prompts". The number is the prompt's index in its
   dataset, counted from 0, as in specs, exports and every other view.
 - The README is shorter. What it held is now in the [handbook](docs/handbook.md).

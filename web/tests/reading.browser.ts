@@ -120,3 +120,43 @@ test("a finding is tested on fresh prompts from a project with one dataset", asy
     await page.request.post("/api/projects/open", { data: { path: state.project.path }, headers });
   }
 });
+
+test("the model dialog keeps its buttons in view, says a failure once, and is done when its model is loaded", async ({ page }) => {
+  const loaded = await (async () => {
+    await page.goto("/?token=browser-test-token");
+    return (await (await page.request.get("/api/state")).json()).model;
+  })();
+  const problem = "This model isn't in the cache, and Hugging Face can't be reached.";
+  let tell: (event: object) => void = () => undefined;
+  await page.routeWebSocket(/\/(api\/)?(ws|events)/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((message) => ws.send(message));
+    tell = (event) => ws.send(JSON.stringify(event));
+  });
+  await page.goto("/");
+  const chip = page.getByRole("button", { name: /^tiny-gpt2 · / });
+  await chip.click();
+  const dialog = page.getByRole("dialog", { name: "Load a model" });
+  for (const size of [{ width: 1440, height: 900 }, { width: 800, height: 600 }]) {
+    await page.setViewportSize(size);
+    await expect(dialog.getByRole("button", { name: "Load", exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole("heading", { name: "Load a model" })).toBeInViewport({ ratio: 1 });
+  }
+  await expect(dialog.getByRole("status").filter({ hasText: "tiny-gpt2 is loaded" })).toBeInViewport();
+
+  // A failure is read once, beside the buttons, and not again in a notice over the dialog.
+  tell({ type: "model", state: "error", error: problem });
+  tell({ type: "job", id: "job-x", kind: "load_model", title: "Load", status: "failed", error: problem, progress: {} });
+  await expect(dialog.getByRole("alert").filter({ hasText: problem })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("alert").filter({ hasText: problem })).toHaveCount(1);
+
+  // Once the model chosen is the one loaded, what is left is to go on.
+  tell({ ...loaded, type: "model", state: "ready" });
+  await dialog.getByRole("radio", { name: /^Another model/ }).click();
+  await dialog.getByLabel("Hugging Face id").fill("tiny-gpt2");
+  const done = dialog.getByRole("button", { name: "Done", exact: true });
+  await expect(done).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("button", { name: "Load", exact: true })).toHaveCount(0);
+  await done.click();
+  await expect(dialog).toBeHidden();
+});

@@ -1283,8 +1283,13 @@ export const useStore = create<Store>((set, get) => ({
         get().applyJob(job);
         if (job.status !== "running") {
           void get().refreshRuns();
-          if (job.status === "failed" && job.error) get().notify(job.error, "error");
-          if (job.kind === "load_model" && job.status === "finished") get().notify("Model loaded.");
+          // The model dialog says how loading went beside its buttons, so it isn't said again over it.
+          const said = job.kind === "load_model" && get().modelDialogOpen;
+          if (job.status === "failed" && job.error) {
+            if (said) set({ lastError: job.error });
+            else get().notify(job.error, "error");
+          }
+          if (job.kind === "load_model" && job.status === "finished" && !said) get().notify("Model loaded.");
           if (job.kind === "add_model" && job.status === "finished") get().notify(`${job.title.replace(/^Add /, "Added ")}. Choose it in Load a model.`);
           if (job.kind === "load_sae" && job.status === "finished") get().notify("SAE loaded. Measure its fit on these prompts before trusting its features.", "info", { persist: true });
           if (job.kind === "import_corpus" && job.status === "finished") get().notify(`Imported the corpus ${String(job.progress.corpus ?? "")}.`);
