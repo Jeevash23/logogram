@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-import { pct } from "../src/lib/format";
-import { fewTicks, probabilityAxis } from "../src/lib/ticks";
+import { num, pct } from "../src/lib/format";
+import { fewTicks, logitAxis, probabilityAxis } from "../src/lib/ticks";
 
 test("a probability axis has round ticks that cover the data", () => {
   const labels = (largest: number) => {
@@ -26,4 +26,19 @@ test("a narrow plot gets three or four round ticks, zero among them", () => {
     expect(n, `${lo} to ${hi}`).toBeGreaterThanOrEqual(3);
     expect(n).toBeLessThanOrEqual(4);
   }
+});
+
+test("a logit axis covers the data on round numbers, with zero on it", () => {
+  const labels = (values: number[]) => {
+    const { min, max, ticks, digits } = logitAxis(values);
+    expect(min).toBeLessThanOrEqual(Math.min(0, ...values));
+    expect(max).toBeGreaterThanOrEqual(Math.max(0, ...values));
+    expect(ticks).toContain(0);
+    return ticks.map((t) => num(t, digits));
+  };
+  // The reviewer's GPT-2 prompt, and one side of zero only.
+  expect(labels([-1.39, -1.558, -0.877, 0.292, 0.868])).toEqual(["−2.0", "−1.5", "−1.0", "−0.5", "0.0", "0.5", "1.0"]);
+  expect(labels([1.2, 5.9])).toEqual(["0", "1", "2", "3", "4", "5", "6"]);
+  // No difference stays a flat line in the middle.
+  expect(logitAxis([0, 0, 0])).toMatchObject({ min: -0.06, max: 0.06 });
 });

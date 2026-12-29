@@ -12,6 +12,19 @@ export function probabilityAxis(largest: number): { max: number; ticks: number[]
   return { max, ticks, digits: Math.max(0, -Math.floor(Math.log10(step) + 1e-9)) };
 }
 
+/** An axis in logits around zero: from a round number at or below the smallest value to one at or
+ * above the largest, zero always on it, with round ticks and the decimals their step needs. */
+export function logitAxis(values: number[]): { min: number; max: number; ticks: number[]; digits: number } {
+  const finite = values.filter(Number.isFinite);
+  const [lo, hi] = [Math.min(0, ...finite), Math.max(0, ...finite)];
+  // Differences of a hundredth of a logit are as good as none, and don't get to fill the plot.
+  const least = 0.1;
+  const axis = scaleLinear().domain(hi - lo < least ? [Math.min(lo, -least / 2), Math.max(hi, least / 2)] : [lo, hi]).nice(5);
+  const [min, max] = axis.domain();
+  const ticks = axis.ticks(5);
+  return { min, max, ticks, digits: Math.max(0, -Math.floor(Math.log10(ticks[1] - ticks[0]) + 1e-9)) };
+}
+
 /** Three or four round ticks between two values (zero, when it is between them, always one): few
  * enough to stay apart under a narrow plot. Each has its label, with the decimals the step needs. */
 export function fewTicks(lo: number, hi: number, most = 4): { value: number; text: string }[] {

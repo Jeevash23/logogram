@@ -3,10 +3,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { LensRef, PredictionReport, PredictionSettings, TrainedLens } from "../api/types";
 import { Button, Callout, Empty, Field, Input, Segmented, Select, Spinner } from "../components/ui";
-import { font, prepareCanvas, useChromeColors, useElementSize } from "../lib/canvas";
+import { font, inkRing, prepareCanvas, useChromeColors, useElementSize } from "../lib/canvas";
 import { analysisSourceFor, predictionSettingsKey } from "../lib/analysis";
-import { probabilityAxis } from "../lib/ticks";
-import { pct, promptLabel, signed, visibleToken } from "../lib/format";
+import { logitAxis, probabilityAxis } from "../lib/ticks";
+import { num, pct, promptLabel, signed, visibleToken } from "../lib/format";
 import { trainedOnText } from "../lib/training";
 import { useActiveRun, useAnalysisContext } from "../lib/hooks";
 import { formFromSpec, useStore } from "../store/app";
@@ -122,36 +122,63 @@ export function PredictionsView() {
   </div>;
 }
 
+type Traced = "logit_diff" | "probability";
+
+/** The answer against the distractor, layer by layer: how far ahead it is in logits, or each one's
+ * probability. A probability stays near zero until a layer singles its token out, where the logit
+ * difference already moves. */
 function PredictionTrace({ data, selectedLayer }: { data: PredictionReport; selectedLayer?: number }) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const { width } = useElementSize(host);
   const colors = useChromeColors();
-  const axis = useMemo(() => probabilityAxis(Math.max(...data.layers.flatMap(l => [l.answer_prob, l.distractor_prob]))), [data]);
+  const [traced, setTraced] = useState<Traced>("logit_diff");
+  const difference = traced === "logit_diff";
+  const plot = useMemo(() => {
+    if (difference) {
+      const { min, max, ticks, digits } = logitAxis(data.layers.map((l) => l.logit_diff));
+      return { min, max, ticks: ticks.map((value) => ({ value, text: value === 0 ? "0" : num(value, digits) })), lines: [{ values: data.layers.map((l) => l.logit_diff), second: false }] };
+    }
+    const { max, ticks, digits } = probabilityAxis(Math.max(...data.layers.flatMap(l => [l.answer_prob, l.distractor_prob])));
+    return { min: 0, max, ticks: ticks.map((value) => ({ value, text: pct(value, digits) })), lines: [
+      { values: data.layers.map((l) => l.distractor_prob), second: true },
+      { values: data.layers.map((l) => l.answer_prob), second: false },
+    ] };
+  }, [data, difference]);
   useEffect(() => {
     if (!canvas.current || width < 1) return;
     const height = 215, left = 52, right = 20, top = 16, bottom = 30;
     const ctx = prepareCanvas(canvas.current, width, height);
     if (!ctx) return;
     const x = (i: number) => left + i / Math.max(1, data.layers.length - 1) * (width - left - right);
-    const y = (v: number) => top + (1 - v / axis.max) * (height - top - bottom);
-    ctx.font = font(colors, 11, 450); ctx.textAlign = "right"; ctx.textBaseline = "middle";
-    for (const value of axis.ticks) {
-      ctx.fillStyle = colors.muted; ctx.fillText(pct(value, axis.digits), left - 10, y(value));
-      ctx.strokeStyle = colors.lineSoft; ctx.beginPath(); ctx.moveTo(left, y(value)); ctx.lineTo(width - right, y(value)); ctx.stroke();
+    const y = (v: number) => top + (plot.max - v) / (plot.max - plot.min) * (height - top - bottom);
+    ctx.font = font(colors, 11, 450); ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.lineWidth = 1;
+    for (const { value, text } of plot.ticks) {
+      ctx.fillStyle = colors.muted; ctx.fillText(text, left - 10, y(value));
+      ctx.strokeStyle = difference && value === 0 ? colors.muted : colors.lineSoft;
+      ctx.beginPath(); ctx.moveTo(left, y(value)); ctx.lineTo(width - right, y(value)); ctx.stroke();
     }
-    if (selectedLayer !== undefined && selectedLayer < data.layers.length) { ctx.strokeStyle = colors.muted; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(x(selectedLayer), top); ctx.lineTo(x(selectedLayer), height - bottom); ctx.stroke(); ctx.setLineDash([]); }
-    for (const field of ["answer_prob", "distractor_prob"] as const) {
-      ctx.strokeStyle = field === "answer_prob" ? colors.text : colors.muted;
-      ctx.lineWidth = 2; ctx.setLineDash(field === "answer_prob" ? [] : [5, 4]); ctx.beginPath();
-      data.layers.forEach((layer, i) => i === 0 ? ctx.moveTo(x(i), y(layer[field])) : ctx.lineTo(x(i), y(layer[field]))); ctx.stroke(); ctx.setLineDash([]);
-      data.layers.forEach((layer, i) => { ctx.fillStyle = colors.surface; ctx.beginPath(); ctx.arc(x(i), y(layer[field]), 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
+    for (const { values, second } of plot.lines) {
+      ctx.strokeStyle = second ? colors.muted : colors.text;
+      ctx.lineWidth = 2; ctx.setLineDash(second ? [5, 4] : []); ctx.beginPath();
+      values.forEach((v, i) => i === 0 ? ctx.moveTo(x(i), y(v)) : ctx.lineTo(x(i), y(v))); ctx.stroke(); ctx.setLineDash([]);
+      values.forEach((v, i) => { ctx.fillStyle = colors.surface; ctx.beginPath(); ctx.arc(x(i), y(v), 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
+      if (selectedLayer !== undefined && selectedLayer < values.length && !second) inkRing(ctx, x(selectedLayer) - 4, y(values[selectedLayer]) - 4, 8, 8, colors.signal, colors.surface);
     }
     ctx.font = font(colors, 11, 450); ctx.fillStyle = colors.muted; ctx.textAlign = "center";
     const every = Math.max(1, Math.ceil(data.layers.length / Math.max(2, Math.floor(width / 55))));
     data.layers.forEach((layer, i) => { if (i % every === 0 || i === data.layers.length - 1) ctx.fillText(`L${layer.layer}`, x(i), height - 10); });
-  }, [width, data, selectedLayer, colors, axis]);
-  return <div className={p.trace} ref={host}><div className={p.legend}><span><i />Answer · {visibleToken(data.answer)}</span><span><i className={p.dashed} />Distractor · {visibleToken(data.distractor)}</span><span className={s.faint}>Projected probability</span></div><canvas ref={canvas} role="img" aria-label="Projected answer and distractor probability by layer. Exact values and layer selection are in the table below." /></div>;
+  }, [width, data, selectedLayer, colors, plot, difference]);
+  const [answer, distractor] = [visibleToken(data.answer), visibleToken(data.distractor)];
+  return <div className={p.trace} ref={host}>
+    <div className={p.traceControls}>
+      <Segmented label="What the chart shows" value={traced} onChange={setTraced} options={[{ value: "logit_diff", label: "Logit difference" }, { value: "probability", label: "Probability" }]} />
+      <div className={p.legend}>{difference
+        ? <span>{answer} − {distractor}, in logits. Above zero the layer favors {answer}.</span>
+        : <><span><i />Answer · {answer}</span><span><i className={p.dashed} />Distractor · {distractor}</span></>}</div>
+    </div>
+    <canvas ref={canvas} role="img" aria-label={`${difference ? "Logit difference between answer and distractor" : "Projected answer and distractor probability"} by layer. Exact values and layer selection are in the table below.`} />
+  </div>;
 }
 
 /** The tuned lenses trained in the project, each saying whether it reads the loaded model; read
