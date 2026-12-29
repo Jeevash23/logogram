@@ -171,6 +171,14 @@ test("two heads share a query and prediction reports survive a completed run", a
   await page.getByRole("button", { name: "Configure", exact: true }).click();
   await expect(page.getByRole("region", { name: "Included prediction diagnostic" })).toBeVisible();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Prediction regression");
+  // The same diagnostic in another experiment isn't in a copy of the open run, which is still offered.
+  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await page.getByRole("button", { name: "Results", exact: true }).click();
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  await page.getByRole("button", { name: "Layer predictions", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Add this diagnostic to a copy of the run", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Experiment", exact: true }).click();
+  await page.getByRole("button", { name: "Configure", exact: true }).click();
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByRole("button", { name: "Open saved predictions" })).toBeVisible();
   // Predictions are saved before the sweep ends; reload once the whole run has finished.

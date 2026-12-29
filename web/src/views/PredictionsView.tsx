@@ -10,6 +10,7 @@ import { pct, promptLabel, signed, visibleToken } from "../lib/format";
 import { trainedOnText } from "../lib/training";
 import { useActiveRun, useAnalysisContext } from "../lib/hooks";
 import { formFromSpec, useStore } from "../store/app";
+import { sameData } from "../lib/formHistory";
 import s from "./views.module.css";
 import p from "./PredictionsView.module.css";
 
@@ -22,7 +23,7 @@ export function PredictionsView() {
   const context = useAnalysisContext();
   const run = useActiveRun();
   const saved = useStore(st => analysisSourceFor(st) === "run" ? st.runDetails[st.activeRunId ?? ""]?.spec.predictions : st.form.predictions);
-  const formPredictions = useStore(st => st.form.predictions);
+  const form = useStore(st => st.form);
   const savedReport = useStore(st => analysisSourceFor(st) === "run" ? st.runDetails[st.activeRunId ?? ""]?.predictions : null);
   const [which, setWhich] = useState<"clean" | "corrupt">(saved?.which ?? "clean");
   const [positionMode, setPositionMode] = useState<"last" | "index">(saved?.position.kind ?? "last");
@@ -68,11 +69,13 @@ export function PredictionsView() {
   // Only when asked: measuring leaves the experiment being set up as it is. With a run open, what is
   // read here has that run's settings, so the diagnostic goes with them: into a copy of the run.
   const fromRun = useStore(st => analysisSourceFor(st) === "run") && !!run.detail;
-  const added = !!formPredictions && predictionSettingsKey(formPredictions) === settingsKey;
+  // The same diagnostic in another experiment's form isn't in a copy of this run.
+  const copy = fromRun && run.detail ? formFromSpec(run.detail.spec) : null;
+  const added = !!form.predictions && predictionSettingsKey(form.predictions) === settingsKey
+    && (!copy || sameData({ ...copy, predictions: null }, { ...form, predictions: null }));
   const addToExperiment = () => {
     const st = useStore.getState();
-    const source = fromRun && run.detail ? formFromSpec(run.detail.spec) : st.form;
-    st.replaceForm({ ...source, predictions: settings }, fromRun ? {} : { notice: "Prediction diagnostic added to the experiment form" });
+    st.replaceForm({ ...(copy ?? st.form), predictions: settings }, fromRun ? {} : { notice: "Prediction diagnostic added to the experiment form" });
   };
   const selectLayer = (layer: number) => useStore.getState().select({ layer, part: "resid", kind: "resid_post", positionKey: String(data?.position ?? -1) });
 
