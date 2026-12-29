@@ -75,7 +75,7 @@ test("edges are estimated, drawn, tested as a circuit and verified by path patch
     direction: "clean_to_corrupt",
     method: "gradient",
     steps: null,
-    curve: { counts: [1, 3, 10, 30, 300], patch: "rest", control: { seed: 0, draws: 2 } },
+    curve: { frozen: null, counts: [1, 3, 10, 30, 300], patch: "rest", control: { seed: 0, draws: 2 } },
   });
   expect(spec.scope).toEqual({ kind: "graph", layers: null, logits: true });
   await page.getByRole("button", { name: "Configure", exact: true }).click();
@@ -132,6 +132,30 @@ test("edges are estimated, drawn, tested as a circuit and verified by path patch
   await expect(main.getByRole("region", { name: "Estimates against path patching" })).toBeVisible();
   await expect(main.getByRole("region", { name: "Edges, strongest first" }).getByRole("columnheader", { name: "Path patching" })).toBeVisible();
   await expectAccessible(page, "Results, edge attribution with its verification");
+  await main.getByRole("button", { name: "Test frozen circuit" }).click();
+  const options = page.getByRole("dialog", {name: "Test frozen circuit"});
+  await options.getByRole("spinbutton", {name:"Number of edges"}).fill("3");
+  await options.getByRole("checkbox", {name:/Reuse discovery/}).check();
+  await options.getByRole("button", {name:"Run circuit check"}).click();
+  await expect(main.getByRole("region", {name:"Frozen circuit check"})).toContainText("3 edges", {timeout:30000});
+  await expect(main.getByText(/Discovery prompts reused/).first()).toBeVisible();
+  await main.getByRole("button", {name:"More", exact:true}).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("menuitem",{name:"Export listed graph (JSON)"}).click();
+  const graphFile = await (await download).path();
+  await main.getByRole("button", {name:"More", exact:true}).click();
+  const selected = page.waitForEvent("download");
+  await page.getByRole("menuitem",{name:"Export frozen edges (JSON)"}).click();
+  const frozenFile = await (await selected).path();
+  await page.getByRole("button", {name:"Graphs", exact:true}).click();
+  await page.getByLabel("Attribution graph JSON").setInputFiles(graphFile);
+  await expect(page.getByText(/logogram-components.*110 links/)).toBeVisible();
+  await expectAccessible(page, "Imported component graph");
+  await page.getByRole("button", {name:"All graphs", exact:true}).click();
+  await page.getByLabel("Attribution graph JSON").setInputFiles(frozenFile);
+  await expect(page.getByText(/logogram-components.*3 links/)).toBeVisible();
+  await page.getByText("Graph provenance").click();
+  await expect(page.getByText(/Method · edge_attribution clean_to_corrupt/)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

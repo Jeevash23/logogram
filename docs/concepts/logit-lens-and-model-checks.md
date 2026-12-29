@@ -54,8 +54,10 @@ stream after the layer, at one token, through the model's final normalization an
   any soft cap on the logits, then a softmax;
 * for the clean or the corrupt prompt of a pair, at the last token or an indexed one, with 1 to 20
   of the most likely tokens per layer;
-* shown as a trajectory and a table: the answer's and the distractor's probability, the logit
-  difference, and the top tokens at each layer.
+* shown as a chart and a table. The chart gives the logit difference between answer and distractor
+  at each layer, with zero marked, or the two probabilities. A probability stays near zero until a
+  layer singles its token out, and the logit difference shows movement before that. The table has
+  both, and the top tokens at each layer.
 
 The lens is descriptive: it shows what a layer's residual stream points to through the final
 layers' readout, not what the layer causes, and early layers' predictions aren't calibrated. A
@@ -64,8 +66,9 @@ layer's residual stream before reading it, and reads early layers more faithfull
 predictions** reads through one when its method is **Tuned lens**. At an earlier position, the
 answer and distractor are still the dataset's, not the token expected there.
 
-Measuring adds an optional diagnostic to the experiment form, which a run saves beside its
-results as `predictions.json` without changing the intervention (with a tuned lens, `method` is
+Measuring leaves the experiment form as it is. **Add this diagnostic to the experiment** puts it
+in the form (with a run open, in a copy of that run), and the run then saves it beside its results
+as `predictions.json` without changing the intervention (with a tuned lens, `method` is
 `tuned_lens` and `lens` names it):
 
 ```json

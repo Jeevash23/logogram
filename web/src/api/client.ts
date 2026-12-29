@@ -28,6 +28,9 @@ import type {
   DeviceCheck,
   EdgePlan,
   EdgeVerification,
+  DirectAgainstTotal,
+  EffectsByPrompt,
+  HeadReads,
   Environment,
   EstimateResponse,
   ExampleInfo,
@@ -276,6 +279,7 @@ export const api = {
     request<RecentProject[]>("DELETE", `/api/projects?path=${encodeURIComponent(path)}&name=${encodeURIComponent(name)}`),
   examples: () => get<ExampleInfo[]>("/api/examples"),
   /** Copy a bundled example into the projects folder, once, and open it (a copy is never replaced). */
+  openInductionToy: () => post<ProjectInfo>("/api/projects/induction-toy", {}),
   openExample: (example: string) => post<ProjectInfo>("/api/projects/example", { example }),
   closeProject: () => post<{ ok: boolean }>("/api/projects/close"),
   project: () => get<ProjectInfo>("/api/project"),
@@ -289,7 +293,7 @@ export const api = {
     ),
   tasks: () => get<TaskInfo[]>("/api/tasks"),
   /** Generate a task's prompts into a new dataset; the reply names the metric that reads them. */
-  generateTask: (body: { task: string; name: string; n: number; seed: number; options: Record<string, unknown>; overwrite?: boolean }) =>
+  generateTask: (body: { task: string; name: string; n: number; seed: number; options: Record<string, unknown>; avoid?: string; overwrite?: boolean }) =>
     post<TaskDatasetCreated>("/api/datasets/generate", body),
   importDataset: (name: string, text: string, overwrite = false) =>
     post<DatasetCreated>("/api/datasets/import", { name, text, overwrite }),
@@ -331,6 +335,8 @@ export const api = {
 
   baseline: (dataset: string, options: AnalysisOptions, metric: MetricSpec) =>
     post<BaselineReport>("/api/baseline", { dataset, metric, ...options }),
+  headReads: (body: { dataset: string; heads: [number, number][]; query: string; which: "clean" | "corrupt"; statistics: Spec["statistics"] } & AnalysisOptions) =>
+    post<HeadReads>("/api/heads/reads", body),
   attention: (body: {
     dataset: string;
     index: number;
@@ -398,6 +404,12 @@ export const api = {
   exportRun: (id: string, text = false) =>
     request<Blob>("GET", `/api/runs/${encodeURIComponent(id)}/export.csv${text ? "?text=true" : ""}`, undefined, "blob"),
   exportSites: (id: string) => request<Blob>("GET", `/api/runs/${encodeURIComponent(id)}/sites.csv`, undefined, "blob"),
+  crossLayer: (id: string, settings: Record<string, number | string>) =>
+    post<Job>(`/api/runs/${encodeURIComponent(id)}/cross-layer`, settings),
+  savedGraphs: () => get<{ id: string; run: string; settings: { prompt: number; features: number; active: number; steps: number; seed: number; fit_pairs: number } }[]>("/api/cross-layer"),
+  savedGraph: (key: string) => get<unknown>(`/api/cross-layer/${encodeURIComponent(key)}`),
+  pipeline: (id: string, devices: string[], microbatch_size?: number | null) => post<{ run_id: string; job: Job }>(`/api/runs/${encodeURIComponent(id)}/pipeline`, { devices, microbatch_size }),
+  runBundle: (id: string, inputs: boolean) => request<Blob>("GET", `/api/runs/${encodeURIComponent(id)}/bundle.zip?inputs=${inputs}`, undefined, "blob"),
   runReport: (id: string) => request<Blob>("GET", `/api/runs/${encodeURIComponent(id)}/report.html`, undefined, "blob"),
   runFigure: (id: string, value: "effect" | "delta", unit: boolean) =>
     request<Blob>("GET", `/api/runs/${encodeURIComponent(id)}/figure.svg?value=${value}&unit=${unit}`, undefined, "blob"),
@@ -427,8 +439,8 @@ export const api = {
   reproduction: (id: string) => get<Reproduction>(`/api/runs/${encodeURIComponent(id)}/reproduction`),
   robustness: (id: string, change: RobustnessChange) =>
     post<{ run_id: string; job: Job }>(`/api/runs/${encodeURIComponent(id)}/robustness`, change),
-  verify: (id: string, top: number) =>
-    post<{ run_id: string; job: Job }>(`/api/runs/${encodeURIComponent(id)}/verify`, { top }),
+  verify: (id: string, top: number, dataset?: string, require_new_templates = false, prior_exposure: boolean | null = null, circuit?: import("./types").CircuitOptions) =>
+    post<{ run_id: string; job: Job }>(`/api/runs/${encodeURIComponent(id)}/verify`, { top, dataset, require_new_templates, prior_exposure, ...circuit }),
   /** An edge attribution spec on the loaded model, before it runs: the graph's size, what a run
    * costs, and why it would be refused. */
   edgePlan: (spec: Spec) => post<EdgePlan>("/api/edges/plan", { spec }),
@@ -461,8 +473,8 @@ export const api = {
   trainLens: (spec: LensTrainingSpec) => post<Job>("/api/lenses/train", { spec }),
   unloadSae: () => post<SAEStatus>("/api/sae/unload"),
   saeFit: (dataset: string, options: Partial<AnalysisOptions>) => post<SAEFit>("/api/sae/fit", { dataset, ...options }),
-  saeTokens: (dataset: string, index: number, which: "clean" | "corrupt", options: Partial<AnalysisOptions>) =>
-    post<TokenFeatures>("/api/sae/tokens", { dataset, index, which, ...options }),
+  saeTokens: (dataset: string, index: number, which: "clean" | "corrupt", options: Partial<AnalysisOptions>, top_k?: number) =>
+    post<TokenFeatures>("/api/sae/tokens", { dataset, index, which, ...options, ...(top_k ? { top_k } : {}) }),
   saeFeature: (dataset: string, index: number, which: "clean" | "corrupt", feature: number, options: Partial<AnalysisOptions>) =>
     post<FeatureReport>("/api/sae/feature", { dataset, index, which, feature, ...options }),
   /** The tokens a feature promotes and suppresses directly, read at one token of one prompt: the
@@ -471,6 +483,11 @@ export const api = {
     post<FeatureWrites>("/api/sae/writes", body),
   siteDetail: (id: string, site: number) =>
     get<SiteDetail>(`/api/runs/${encodeURIComponent(id)}/sites/${site}`),
+  /** Each head's direct effect in one run beside its total effect in the other. */
+  directAgainstTotal: (a: string, b: string) =>
+    get<DirectAgainstTotal>(`/api/compare/direct?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`),
+  effectsByPrompt: (id: string, value: "effect" | "delta") =>
+    get<EffectsByPrompt>(`/api/runs/${encodeURIComponent(id)}/prompts?value=${value}`),
   compare: (a: string, b: string) =>
     get<Comparison>(`/api/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`),
   /** The fields a run's spec can be swept over, with its own value of each. */

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { CancelRunDialog } from "../components/CancelRunDialog";
 import { ErrorBoundary } from "../components/ErrorBoundary";
@@ -26,7 +26,6 @@ import { ExperimentView } from "../views/ExperimentView";
 import { ExploreView } from "../views/ExploreView";
 import { HeadComparisonView } from "../views/HeadComparisonView";
 import { PredictionsView } from "../views/PredictionsView";
-import { FeaturesView } from "../views/FeaturesView";
 import { PromptsView } from "../views/PromptsView";
 import { RepresentationsView } from "../views/RepresentationsView";
 import { ResearchView, NoteEditorDialog } from "../views/ResearchView";
@@ -35,6 +34,10 @@ import { SpecView } from "../views/SpecView";
 import { SweepView } from "../views/SweepView";
 import { TextView } from "../views/TextView";
 import s from "./Workbench.module.css";
+
+const FeaturesView = lazy(async () => ({ default: (await import("../views/FeaturesView")).FeaturesView }));
+
+const GraphsView = lazy(async () => ({ default: (await import("../views/GraphsView")).GraphsView }));
 
 export function Workbench() {
   const view = useStore(st => st.view);
@@ -104,8 +107,8 @@ export function Workbench() {
     </div>
     <div className={s.body}>
       <main className={s.center} id="main" tabIndex={-1}>
-        <div className={s.view} ref={viewPane}><ErrorBoundary key={view} name="This view"><ActiveView view={view} /></ErrorBoundary></div>
-        {!["notes", "compare", "sweep", "spec", "features", "text", "corpus", "representations"].includes(view) && <ErrorBoundary name="The token strip" resetKey={view}><TokenStrip /></ErrorBoundary>}
+        <div className={s.view} ref={viewPane} data-view-pane><ErrorBoundary key={view} name="This view"><ActiveView view={view} /></ErrorBoundary></div>
+        {!["notes", "graphs", "compare", "sweep", "spec", "features", "text", "corpus", "representations"].includes(view) && <ErrorBoundary name="The token strip" resetKey={view}><TokenStrip /></ErrorBoundary>}
       </main>
       {showInspector && <aside className={s.inspectorPane} aria-label="Inspector" data-tour="inspector"><Splitter orientation="vertical" label="Resize the inspector" value={inspectorWidth} min={280} max={480} onReset={() => setInspectorWidth(320)} onResize={(delta, phase) => {
         if (phase === "start") { startWidth.current = inspectorWidth; return; }
@@ -126,21 +129,28 @@ export function Workbench() {
 
 const STEPS = ["Load a model", "Prepare prompts", "Check the baseline", "Run the experiment"];
 
-/** Until the first run finishes: the next of four steps, one click away. The walkthrough, while it
- * is shown, counts its own steps instead. */
+/** The view each step is done in. The first is done in the model dialog. */
+const STEP_VIEWS: (View | null)[] = [null, "prompts", "baseline", "experiment"];
+
+/** Until the first run finishes: the next of four steps, one click away. Nothing is next while a
+ * run is going or on the view the step is done in, and the walkthrough, while it is shown, counts
+ * its own steps instead. */
 function NextStep() {
+  const view = useStore((st) => st.view);
   const touring = useHelp((st) => st.tourStep !== null);
   const model = useStore((st) => st.model);
   const dataset = useStore((st) => st.dataset);
   const completed = useStore((st) => st.runs.some((r) => r.status === "finished"));
   const context = useAnalysisContext();
   const baseline = useStore((st) => st.baselines[context.baselineKey]);
-  if (completed || touring) return null;
+  const running = useStore((st) => st.job?.kind === "run" && st.job.status === "running");
+  if (completed || touring || running) return null;
   const step = model.state !== "ready" ? 0 : !dataset ? 1 : !baseline ? 2 : 3;
-  const go = () =>
-    step === 0 ? useStore.setState({ modelDialogOpen: true }) : useStore.getState().setView(step === 1 ? "prompts" : step === 2 ? "baseline" : "experiment");
+  const target = STEP_VIEWS[step];
+  if (target === view) return null;
+  const go = () => (target ? useStore.getState().setView(target) : useStore.setState({ modelDialogOpen: true }));
   return <Tip text="Your first experiment, in four steps" side="bottom"><button type="button" className={s.next} onClick={go} aria-label={`Step ${step + 1} of 4 ${STEPS[step]}`}>
-    <span className={s.nextDots} aria-hidden="true">{STEPS.map((label, i) => <span key={label} data-state={i < step ? "done" : i === step ? "now" : "todo"} data-workspace={i > 0 ? "experiment" : undefined} />)}</span>
+    <span className={s.nextDots} aria-hidden="true">{STEPS.map((label, i) => <span key={label} data-state={i < step ? "done" : i === step ? "now" : "todo"} />)}</span>
     <span className={s.nextText}><span className={s.nextCount}>Step {step + 1} of 4</span>{" "}{STEPS[step]}</span>
     <Icon name="arrowRight" size={14} />
   </button></Tip>;
@@ -164,8 +174,9 @@ function ActiveView({ view }: { view: View }) {
     case "explore": return <ExploreView />;
     case "heads": return <HeadComparisonView />;
     case "predictions": return <PredictionsView />;
-    case "features": return <FeaturesView />;
+    case "features": return <Suspense fallback={<p role="status">Opening features…</p>}><FeaturesView /></Suspense>;
     case "notes": return <ResearchView />;
+    case "graphs": return <Suspense fallback={<p role="status">Opening graphs…</p>}><GraphsView /></Suspense>;
     case "prompts": return <PromptsView />;
     case "baseline": return <BaselineView />;
     case "experiment": return <ExperimentView />;

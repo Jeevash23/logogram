@@ -11,12 +11,14 @@ Commands that read runs use the project in the current folder or above it, or `-
 | [`logogram`](#logogram) | Start Logogram and open it in your browser. |
 | [`logogram activations`](#logogram-activations) | Write the activations at sites and a position, one row per prompt or text, to activations/NAME.safetensors (one float32 tensor per site, [rows, width]), with activations/NAME.json saying what they are: the model, the sites, the position, the dataset or corpus and its hash, and each row's index, side and class. |
 | [`logogram archive`](#logogram-archive) | Archive a run: it stays in the project, but out of `logogram list` and the app's history until they are asked to show archived runs. |
+| [`logogram bundle`](#logogram-bundle) | Export a numeric summary or a replication project with inputs. |
 | [`logogram check-updates`](#logogram-check-updates) | Ask PyPI whether a newer Logogram is out (sends nothing about you or your work). |
 | [`logogram compare`](#logogram-compare) | Compare two finished runs: rank correlation, top sites, conclusions that changed, and paired differences where they measured the same prompts. |
 | [`logogram corpora`](#logogram-corpora) | The project's corpora: plain texts in its corpora/ folder, for the analyses that read text rather than prompt pairs. |
 | [`logogram corpora delete`](#logogram-corpora-delete) | Delete a corpus: its texts and their description. |
 | [`logogram corpora import`](#logogram-corpora-import) | Import texts as a corpus: from a file, from one file of a Hugging Face dataset (downloaded once, at the exact commit its revision names), or from a project dataset's prompts. |
 | [`logogram corpora rename`](#logogram-corpora-rename) | Give a corpus another name. |
+| [`logogram cross-layer`](#logogram-cross-layer) | Trace a local cross-layer graph and check the strongest direct decoder contribution. |
 | [`logogram datasets`](#logogram-datasets) | The project's datasets: list them, rename one, delete one. |
 | [`logogram datasets delete`](#logogram-datasets-delete) | Delete a dataset file from the project, for good. |
 | [`logogram datasets rename`](#logogram-datasets-rename) | Give a dataset file another name. |
@@ -41,6 +43,7 @@ Commands that read runs use the project in the current folder or above it, or `-
 | [`logogram models remove`](#logogram-models-remove) | Forget a local model. |
 | [`logogram new`](#logogram-new) | Create a project, as the app's Create project does: a folder named after NAME, with project.json, datasets/ and experiments/. |
 | [`logogram open`](#logogram-open) | Start Logogram with a project open. |
+| [`logogram pipeline`](#logogram-pipeline) | Execute a raw model across local layer workers. |
 | [`logogram project`](#logogram-project) | The project: give it another name, or delete it. |
 | [`logogram project delete`](#logogram-project-delete) | Delete the project's folder and everything in it, for good: its runs, drafts, datasets and queue. |
 | [`logogram project rename`](#logogram-project-rename) | Give the project another name, in its project.json. |
@@ -51,6 +54,7 @@ Commands that read runs use the project in the current folder or above it, or `-
 | [`logogram queue clear`](#logogram-queue-clear) | Take every run out of the queue. |
 | [`logogram queue list`](#logogram-queue-list) | List the queued runs, first in line first, and say whether the queue is paused or who runs it. |
 | [`logogram queue run`](#logogram-queue-run) | Run the project's queue to the end, one run at a time, headless: overnight on a remote GPU, say. |
+| [`logogram queue split`](#logogram-queue-split) | Partition the waiting experiments and their prompts into isolated worker projects. |
 | [`logogram rename`](#logogram-rename) | Give a run a title, shown instead of its spec's name. |
 | [`logogram report`](#logogram-report) | Write a finished run as one HTML page anyone can open: its map, strongest sites, every site's numbers, the methods and where it came from. |
 | [`logogram robustness`](#logogram-robustness) | Rerun with one methodological choice changed, then compare the two runs. |
@@ -62,7 +66,7 @@ Commands that read runs use the project in the current folder or above it, or `-
 | [`logogram serve`](#logogram-serve) | Run the server (use --dev with `npm run dev` when working on the web app). |
 | [`logogram show`](#logogram-show) | Print a finished run's method, baseline and strongest sites, or why a run failed, with the traceback it kept. |
 | [`logogram star`](#logogram-star) | Star a run: ★ in `logogram list`, and found first in the app's history. |
-| [`logogram sweep`](#logogram-sweep) | Run one spec across several values of one choice (seeds, datasets or revisions), one run after another, and show which of its strongest sites keep their sign and size across them. |
+| [`logogram sweep`](#logogram-sweep) | Run one spec across several values of one choice (seeds, datasets or revisions), one run after another, and compare the signs and intervals of its strongest sites. |
 | [`logogram tasks`](#logogram-tasks) | List the tasks Logogram generates prompts for, with their options and metric. |
 | [`logogram toy`](#logogram-toy) | Write a model whose circuit is known, with its datasets and experiments that say what each method should find, add it to the local models, and check that it does what it was built to. |
 | [`logogram validate`](#logogram-validate) | Check a spec without running it, and say what it describes and what it left out. |
@@ -131,6 +135,24 @@ logogram archive [OPTIONS] RUN
 | Option | Takes | Default | Description |
 |---|---|---|---|
 | `--restore` | nothing | off | Bring it back from the archive instead. |
+| `--project` | path | — | Project folder (default: the one containing the current folder). |
+
+## logogram bundle
+
+Export a numeric summary or a replication project with inputs.
+
+```text
+logogram bundle [OPTIONS] RUN
+```
+
+| Argument | Takes | Description |
+|---|---|---|
+| `RUN` | text | A finished run. |
+
+| Option | Takes | Default | Description |
+|---|---|---|---|
+| `--output` / `-o` | path | required | A new ZIP file. |
+| `--include-inputs` | nothing | off | Include the prompt snapshot, notes and project run. Review before sharing. |
 | `--project` | path | — | Project folder (default: the one containing the current folder). |
 
 ## logogram check-updates
@@ -233,6 +255,32 @@ logogram corpora rename [OPTIONS] NAME NEW
 
 | Option | Takes | Default | Description |
 |---|---|---|---|
+| `--project` | path | — | Project folder (default: the one containing the current folder). |
+
+## logogram cross-layer
+
+Trace a local cross-layer graph and check the strongest direct decoder contribution.
+
+```text
+logogram cross-layer [OPTIONS] SPEC_PATH
+```
+
+| Argument | Takes | Description |
+|---|---|---|
+| `SPEC_PATH` | path | A spec with pinned model weights and a pinned prompt file. |
+
+| Option | Takes | Default | Description |
+|---|---|---|---|
+| `--output` | path | required | A new graph JSON file containing prompt text. |
+| `--device` | text | `cpu` | Fit and trace on cpu or an indexed CUDA device such as cuda:0. |
+| `--prompt` | integer, 0 or more | `0` | The prompt to hold out, counted from 0. |
+| `--features` | integer | `32` | Dictionary width per layer. |
+| `--active` | integer | `1` | Maximum active features per token and layer. |
+| `--steps` | integer | `100` | Joint optimizer updates. |
+| `--seed` | integer | `42` | Initialization and sampling seed. |
+| `--fit-pairs` | integer | `31` | Maximum other clean prompts used to fit the dictionary. |
+| `--weights` | path | — | Replay a matching safetensors checkpoint. |
+| `--save-weights` | path | — | Write a new safetensors checkpoint. |
 | `--project` | path | — | Project folder (default: the one containing the current folder). |
 
 ## logogram datasets
@@ -613,6 +661,24 @@ logogram open [OPTIONS] PATH
 | `--log-file` | file | — | Also append the log to this file. |
 | `--forwarded-port` | integer, 1 to 65,535; repeat it for more | — | A port on the browser's computer that forwards to this server, such as an SSH tunnel's local end (ssh -L 9000:127.0.0.1:8765 HOST): addresses on it are accepted too. Repeat it for several, or list them in LOGOGRAM_FORWARDED_PORTS. |
 
+## logogram pipeline
+
+Execute a raw model across local layer workers.
+
+```text
+logogram pipeline [OPTIONS] SPEC_PATH
+```
+
+| Argument | Takes | Description |
+|---|---|---|
+| `SPEC_PATH` | path | An activation patching or ablation spec. |
+
+| Option | Takes | Default | Description |
+|---|---|---|---|
+| `--devices` | text | required | Comma-separated stages in layer order, such as cpu,cpu or cuda:0,cuda:1. |
+| `--project` | path | — | Project folder (default: the one containing the current folder). |
+| `--microbatch-size` | integer, 1 to 4,096 | — | Rows per slice for overlapping stages. Omit to preserve the saved schedule. |
+
 ## logogram project
 
 The project: give it another name, or delete it.
@@ -670,7 +736,7 @@ logogram projects forget PATH
 
 The project's run queue, kept in the project: add specs to it, list it, clear it, and run it to the end without the app (overnight on a remote GPU, say). The app shows the same queue.
 
-Its commands: [`logogram queue add`](#logogram-queue-add), [`logogram queue clear`](#logogram-queue-clear), [`logogram queue list`](#logogram-queue-list) and [`logogram queue run`](#logogram-queue-run).
+Its commands: [`logogram queue add`](#logogram-queue-add), [`logogram queue clear`](#logogram-queue-clear), [`logogram queue list`](#logogram-queue-list), [`logogram queue run`](#logogram-queue-run) and [`logogram queue split`](#logogram-queue-split).
 
 ## logogram queue add
 
@@ -725,6 +791,23 @@ logogram queue run [OPTIONS]
 |---|---|---|---|
 | `--project` | path | — | Project folder (default: the one containing the current folder). |
 | `--verbose` / `-v` | nothing | off | If a run fails, print its traceback. |
+
+## logogram queue split
+
+Partition the waiting experiments and their prompts into isolated worker projects. The original queue stays intact. No data is sent. Run each copy with logogram queue run.
+
+```text
+logogram queue split [OPTIONS] OUTPUT
+```
+
+| Argument | Takes | Description |
+|---|---|---|
+| `OUTPUT` | path | A new folder for the worker projects. |
+
+| Option | Takes | Default | Description |
+|---|---|---|---|
+| `--workers` | integer | required | How many independent workers. |
+| `--project` | path | — | Project folder (default: the one containing the current folder). |
 
 ## logogram rename
 
@@ -927,7 +1010,7 @@ logogram star [OPTIONS] RUN
 
 ## logogram sweep
 
-Run one spec across several values of one choice (seeds, datasets or revisions), one run after another, and show which of its strongest sites keep their sign and size across them.
+Run one spec across several values of one choice (seeds, datasets or revisions), one run after another, and compare the signs and intervals of its strongest sites.
 
 ```text
 logogram sweep [OPTIONS] SPEC_OR_RUN
@@ -992,9 +1075,17 @@ logogram verify [OPTIONS] RUN
 
 | Argument | Takes | Description |
 |---|---|---|
-| `RUN` | text | An attribution or edge attribution run. |
+| `RUN` | text | An attribution or head patching run, or an ACDC run with --circuit. |
 
 | Option | Takes | Default | Description |
 |---|---|---|---|
+| `--dataset` | text | — | Test frozen heads or edges on a disjoint project dataset. |
+| `--circuit` | nothing | off | Test a frozen head or edge set jointly. |
+| `--index` | integer; repeat it for more | — | Site index to freeze. Repeat for each selection. |
+| `--draws` | integer | `4` | Random control draws (1 to 16). |
+| `--seed` | integer | `0` | Random control seed. |
+| `--patch` | text | `chosen` | For circuits, patch chosen edges or the rest. |
+| `--require-new-templates` | nothing | off | Require disjoint meta.template IDs in both files. |
+| `--seen-results` / `--unseen-results` | nothing | — | Record whether you saw results on these prompts before. |
 | `--top` | integer | `10` | How many of the strongest estimates to patch (of an edge attribution run's, at most 50). |
 | `--project` | path | — | Project folder (default: the one containing the current folder). |

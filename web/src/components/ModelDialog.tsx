@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { api } from "../api/client";
 import type { Device, DeviceCheck, Dtype, EstimateResponse, LocalModel, ModelPreset, SystemReport } from "../api/types";
+import { sameModel } from "../lib/analysis";
 import { chatAdvice, chatReason } from "../lib/chat";
 import { gpuChoices, whereText } from "../lib/devices";
 import { bytes, params, pct, shortRevision } from "../lib/format";
@@ -106,6 +107,26 @@ export function ModelDialog() {
     api.system().then(setSystem, () => undefined);
   }, [open]);
 
+  // The induction starter already knows the exact local checkpoint. Preselect
+  // it once per visit and still let the user review settings before loading.
+  const starter = savedRef?.source === "local" && savedRef.id === "toy-induction" ? savedRef : null;
+  const selectedStarter = useRef(false);
+  useEffect(() => {
+    if (!open) { selectedStarter.current = false; return; }
+    if (!starter || selectedStarter.current || !locals.some(m => m.sha256 === starter.sha256)) return;
+    selectedStarter.current = true;
+    setChoice(LOCAL + starter.sha256);
+    setDtype(starter.dtype);
+    setDevice(starter.device);
+    setProcessWeights(starter.process_weights);
+  }, [open, starter, locals]);
+  // The model as chosen here is the one loaded: there is nothing left to do but go on.
+  const chosenLoaded = model.state === "ready" && !!model.info && !!id && sameModel({
+    id, source: local ? "local" : "hub", sha256: local?.sha256 ?? null, dtype, device, process_weights: processWeights,
+    revision: local ? null : (estimate?.revision ?? (revision.trim() || null)),
+  }, model.info);
+  const starterReady = !!starter && chosenLoaded && local?.sha256 === starter.sha256 && device === starter.device;
+
   // A folder added: list it, and choose it.
   const addStatus = addJob?.status;
   useEffect(() => {
@@ -208,6 +229,43 @@ export function ModelDialog() {
   const where = est ? whereText(est.device) : "";
   const onGpu = device === "cuda" || device.startsWith("cuda:");
 
+  // What pressing Load led to: said once, beside the buttons, where it is always in view.
+  const outcome = loading ? (
+    <div className={s.progress}>
+      <div className={s.row}>
+        <Spinner />
+        {model.stage === "downloading" && model.total
+          ? `Downloading ${bytes(model.done)} of ${bytes(model.total)} (${pct((model.done ?? 0) / model.total)})`
+          : model.stage === "checking"
+            ? model.total
+              ? `Checking the folder's changed files: ${bytes(model.done)} of ${bytes(model.total)}`
+              : "Checking the folder's files"
+            : model.stage === "resolving"
+              ? "Checking the revision"
+              : model.stage === "loading"
+                ? "Loading weights"
+                : model.stage === "processing"
+                  ? "Processing weights"
+                  : "Starting"}
+      </div>
+      <Progress
+        value={(model.stage === "downloading" || model.stage === "checking") && model.total ? (model.done ?? 0) / model.total : null}
+        label="Loading the model"
+      />
+    </div>
+  ) : model.state === "error" && model.error ? (
+    <Callout tone="error" title="The model didn't load">{model.error}</Callout>
+  ) : model.state === "ready" && model.info ? (
+    <p className={s.loaded} role="status">
+      <span className={s.live} aria-hidden="true" />
+      <strong>{modelName(model.info.id)} is loaded</strong>
+      <span>
+        {model.info.source === "local" ? `files ${model.info.sha256?.slice(0, 12)}…` : `revision ${shortRevision(model.info.revision)}`} ·{" "}
+        {model.info.device_name} ({model.info.device}, {model.info.dtype})
+      </span>
+    </p>
+  ) : null;
+
   return (
     <Dialog
       open={open}
@@ -215,6 +273,7 @@ export function ModelDialog() {
       title="Load a model"
       description="Models are downloaded from Hugging Face once, with your own login if needed, then loaded from the local cache, or loaded from a folder on this machine."
       wide
+      footerNote={outcome}
       footer={
         <>
           {model.info && model.state === "ready" && (
@@ -223,20 +282,28 @@ export function ModelDialog() {
             </Button>
           )}
           <div style={{ flex: 1 }} />
-          <Button variant="ghost" onClick={() => useStore.setState({ modelDialogOpen: false })}>
-            Close
-          </Button>
-          <Button
-            variant="primary"
-            onClick={load}
-            disabled={!id || loading || busy || deviceProblem !== null || est?.verdict === "wont_fit" || estimate?.supported === false}
-          >
-            {loading ? "Loading…" : "Load"}
-          </Button>
+          {chosenLoaded ? (
+            <Button variant="primary" onClick={() => useStore.setState({ modelDialogOpen: false })}>
+              {starterReady ? "Return to experiment" : "Done"}
+            </Button>
+          ) : (
+            <>
+              <Button variant="ghost" onClick={() => useStore.setState({ modelDialogOpen: false })}>
+                Close
+              </Button>
+              <Button
+                variant="primary"
+                onClick={load}
+                disabled={!id || loading || busy || deviceProblem !== null || est?.verdict === "wont_fit" || estimate?.supported === false}
+              >
+                {loading ? "Loading…" : "Load"}
+              </Button>
+            </>
+          )}
         </>
       }
     >
-      {savedRef && <Button size="small" onClick={useSaved}>Use saved experiment model settings</Button>}
+      {savedRef && <div><Button size="small" onClick={useSaved}>Use saved experiment model settings</Button></div>}
       <div className={s.models} role="radiogroup" aria-label="Model">
         {shown.map((p, i) => (
           <button key={p.id} type="button" role="radio" aria-checked={choice === p.id} className={s.model} onClick={() => setChoice(p.id)} {...radio(i)}>
@@ -421,7 +488,7 @@ export function ModelDialog() {
             <Spinner /> {local ? `Reading the folder of ${local.name}…` : `Checking ${id} on Hugging Face…`}
           </div>
         )}
-        {estimateError && estimateError !== deviceProblem && <Callout tone="error">{estimateError}</Callout>}
+        {estimateError && estimateError !== deviceProblem && estimateError !== model.error && <Callout tone="error">{estimateError}</Callout>}
         {estimate?.support_note && <Callout tone="error" title="This model can't be loaded">{estimate.support_note}</Callout>}
         {estimate && est && estimate.supported && (
           <>
@@ -477,38 +544,6 @@ export function ModelDialog() {
         )}
       </div>
 
-      {loading && (
-        <div className={s.progress}>
-          <div className={s.row}>
-            <Spinner />
-            {model.stage === "downloading" && model.total
-              ? `Downloading ${bytes(model.done)} of ${bytes(model.total)} (${pct((model.done ?? 0) / model.total)})`
-              : model.stage === "checking"
-                ? model.total
-                  ? `Checking the folder's changed files: ${bytes(model.done)} of ${bytes(model.total)}`
-                  : "Checking the folder's files"
-                : model.stage === "resolving"
-                  ? "Checking the revision"
-                  : model.stage === "loading"
-                    ? "Loading weights"
-                    : model.stage === "processing"
-                      ? "Processing weights"
-                      : "Starting"}
-          </div>
-          <Progress
-            value={(model.stage === "downloading" || model.stage === "checking") && model.total ? (model.done ?? 0) / model.total : null}
-            label="Loading the model"
-          />
-        </div>
-      )}
-      {model.state === "error" && model.error && <Callout tone="error" title="The model didn't load">{model.error}</Callout>}
-      {model.state === "ready" && model.info && (
-        <p className={s.fine}>
-          Loaded: {modelName(model.info.id)}
-          {model.info.source === "local" ? `, a local model (files ${model.info.sha256?.slice(0, 12)}…)` : ` @ ${shortRevision(model.info.revision)}`} on{" "}
-          {model.info.device_name} ({model.info.device}, {model.info.dtype}).
-        </p>
-      )}
       {model.state === "ready" && chatReason(model.info) && !wrapped && (
         <Callout title={`${modelName(model.info?.id)} is made for chat, and runs here on plain text`}>
           {chatReason(model.info)} Without its chat template, Logogram feeds every prompt as plain text, not as the model was

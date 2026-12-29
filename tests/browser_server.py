@@ -82,6 +82,9 @@ def main() -> None:
             dtype="float32",
             process_weights=True,
         )
+        import logogram.backends.pipeline as pipeline
+
+        pipeline.snapshot = lambda ref: folder
         project = projects.Project.create(root / "projects", "Browser fixture")
         write_dataset(project.dataset_file("ioi.jsonl"), generate_ioi(8, seed=0))
         # Plain texts the tiny model reads word by word, to train SAEs and lenses on.

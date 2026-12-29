@@ -292,3 +292,23 @@ def test_one_cluster_is_refused(tiny_backend, project, spec_factory):
         bootstrap_counts(spec, result)
     with pytest.raises(StatsError):
         compute_stats(spec, result)
+
+
+def test_holm_resolution_and_ioi_budget():
+    from pathlib import Path
+
+    from logogram.spec import Spec
+    from logogram.stats import bootstrap_pvalues, holm_floor
+
+    floor = holm_pvalues(bootstrap_pvalues(np.ones((144, 1000)))).min()
+    assert floor == holm_floor(144, 1000) > 0.05
+    assert holm_floor(144, 5759) == 0.05
+    assert holm_floor(144, 5760) < 0.05
+    spec = Spec.from_path(
+        next(
+            (Path(__file__).parents[1] / "src/logogram/examples/ioi-gpt2").glob(
+                "experiments/*/spec.json"
+            )
+        )
+    )
+    assert holm_floor(144, spec.statistics.bootstrap) < 0.05

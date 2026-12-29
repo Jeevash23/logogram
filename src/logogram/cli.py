@@ -1215,7 +1215,38 @@ def _run_and_report(project: Any, spec: Any, derived: dict[str, Any], top: int) 
 
 @app.command()
 def verify(
-    run: Annotated[str, typer.Argument(help="An attribution or edge attribution run.")],
+    run: Annotated[
+        str,
+        typer.Argument(help="An attribution or head patching run, or an ACDC run with --circuit."),
+    ],
+    dataset: Annotated[
+        str | None, typer.Option(help="Test frozen heads or edges on a disjoint project dataset.")
+    ] = None,
+    circuit: Annotated[
+        bool, typer.Option("--circuit", help="Test a frozen head or edge set jointly.")
+    ] = False,
+    indices: Annotated[
+        list[int] | None,
+        typer.Option("--index", help="Site index to freeze. Repeat for each selection."),
+    ] = None,
+    draws: Annotated[int, typer.Option(help="Random control draws (1 to 16).")] = 4,
+    seed: Annotated[int, typer.Option(help="Random control seed.")] = 0,
+    patch: Annotated[
+        str, typer.Option(help="For circuits, patch chosen edges or the rest.")
+    ] = "chosen",
+    require_new_templates: Annotated[
+        bool,
+        typer.Option(
+            "--require-new-templates", help="Require disjoint meta.template IDs in both files."
+        ),
+    ] = False,
+    prior_exposure: Annotated[
+        bool | None,
+        typer.Option(
+            "--seen-results/--unseen-results",
+            help="Record whether you saw results on these prompts before.",
+        ),
+    ] = None,
     top: Annotated[
         int,
         typer.Option(
@@ -1232,7 +1263,7 @@ def verify(
     from logogram.edges import VERIFY_MAX
     from logogram.robustness import require_finished
     from logogram.spec import Spec
-    from logogram.verify import verification_change, verification_spec
+    from logogram.verify import plan_verification
 
     project = _open_project(project_dir, Path(run) if Path(run).exists() else None)
     run_id = _run_id(project, run)
@@ -1245,18 +1276,35 @@ def verify(
     if summary is None:
         raise _fail("only a finished run can be verified.")
     try:
-        spec = verification_spec(Spec.from_path(folder / "spec.json"), summary, top)
+        spec, change = plan_verification(
+            project,
+            Spec.from_path(project.readable(folder / "spec.json")),
+            summary,
+            top,
+            dataset,
+            require_new_templates=require_new_templates,
+            prior_exposure=prior_exposure,
+            circuit=circuit,
+            indices=indices or None,
+            draws=draws,
+            seed=seed,
+            patch=patch,
+        )
     except ValueError as exc:
         raise _fail(str(exc)) from exc
-    if summary.get("edges") and top > VERIFY_MAX:
+    if not circuit and summary.get("edges") and top > VERIFY_MAX:
         typer.echo(
             f"Edges are path patched one at a time, so at most the strongest {VERIFY_MAX} are "
             "verified.",
             err=True,
         )
-    derived = {"run": run_id, "kind": "verification", "change": verification_change(spec)}
+    if dataset or circuit:
+        typer.echo(change)
+    derived = {"run": run_id, "kind": "verification", "change": change}
     outcome = _run_and_report(project, spec, derived, top)
     typer.echo("")
+    if circuit:
+        return
     if summary.get("edges") and outcome.summary:
         from logogram.edges import verification_table
 
@@ -1269,7 +1317,7 @@ def _print_edges(edges: dict[str, Any], ci: int) -> None:
     """An edge attribution run's graph, what it cost, and its faithfulness curve."""
     typer.echo(
         f"\n{edges['n_edges']:,} edges ({edges['n_senders']} senders, {edges['n_receivers']} "
-        f"receivers); the summary lists the {edges['reported']:,} strongest, edges.parquet "
+        f"receivers); the summary lists {edges['reported']:,} edges, edges.parquet "
         "every edge."
     )
     typer.echo(f"Cost: {edges['cost']['text']}.")
@@ -1282,7 +1330,8 @@ def _print_edges(edges: dict[str, Any], ci: int) -> None:
         else "every edge but the chosen ones patched"
     )
     typer.echo(f"\nFaithfulness, {patched} (0: no edge chosen, 1: every edge):")
-    typer.echo(f"{'edges':>8}  {'strongest':>10}  {f'{ci}% CI':<19} {'random':>8}")
+    label = "frozen" if curve.get("frozen_indices") else "strongest"
+    typer.echo(f"{'edges':>8}  {label:>10}  {f'{ci}% CI':<19} {'random':>8}")
     for p, q in zip(curve["strongest"], curve["random"], strict=True):
         f, r = p["faithfulness"], q["faithfulness"]
         interval = f"[{_fmt(f['lo'])}, {_fmt(f['hi'])}]"
@@ -1428,7 +1477,7 @@ def sweep(
     ] = False,
 ) -> None:
     """Run one spec across several values of one choice (seeds, datasets or revisions), one run
-    after another, and show which of its strongest sites keep their sign and size across them."""
+    after another, and compare the signs and intervals of its strongest sites."""
     from logogram.spec import Spec
     from logogram.sweeps import SweepError, plan_sweep, run_sweep, value_name
 
@@ -1572,11 +1621,36 @@ def _show_sweep(project: Any, sweep_id: str, choose: str, top: int, csv_path: Pa
 
 
 _VERDICTS = {
-    "holds": "keeps sign and size",
+    "holds": "consistent direction",
+    "uncertain": "direction uncertain",
     "size": "changes size",
     "sign": "flips sign",
     "unknown": "too few values",
 }
+
+
+@app.command()
+def bundle(
+    run: Annotated[str, typer.Argument(help="A finished run.")],
+    output: Annotated[Path, typer.Option("--output", "-o", help="A new ZIP file.")],
+    include_inputs: Annotated[
+        bool,
+        typer.Option(
+            "--include-inputs",
+            help="Include the prompt snapshot, notes and project run. Review before sharing.",
+        ),
+    ] = False,
+    project_dir: Annotated[Path | None, ProjectOption] = None,
+) -> None:
+    """Export a numeric summary or a replication project with inputs."""
+    from logogram.bundles import save_bundle
+
+    project = _open_project(project_dir, Path(run) if Path(run).exists() else None)
+    try:
+        save_bundle(project, _run_id(project, run), output, inputs=include_inputs)
+    except (OSError, ValueError) as exc:
+        raise _fail(str(exc)) from exc
+    typer.echo(f"Wrote {output}")
 
 
 @app.command()
@@ -2364,6 +2438,26 @@ def queue_add(
         raise _fail(str(exc)) from exc
     waiting = "1 run waits" if n == 1 else f"{n} runs wait"
     typer.echo(f"Queued “{spec.name}”. {waiting} in the queue. {_queue_standing(project, n)}")
+
+
+@queue_app.command("split")
+def queue_split(
+    output: Annotated[Path, typer.Argument(help="A new folder for the worker projects.")],
+    workers: Annotated[int, typer.Option("--workers", help="How many independent workers.")],
+    project_dir: Annotated[Path | None, ProjectOption] = None,
+) -> None:
+    """Partition the waiting experiments and their prompts into isolated worker projects.
+    The original queue stays intact. No data is sent. Run each copy with logogram queue run."""
+    from logogram.workers import split_queue
+
+    project = _open_project(project_dir)
+    try:
+        plan = split_queue(project, output, workers)
+    except (ValueError, OSError) as exc:
+        raise _fail(str(exc)) from exc
+    typer.echo(
+        f"Prepared {len(plan['jobs'])} experiments across {workers} workers. The source queue is unchanged."
+    )
 
 
 @queue_app.command("list")
@@ -3553,6 +3647,103 @@ def _json(value: Any) -> str:
     import json
 
     return json.dumps(value)
+
+
+@app.command("pipeline")
+def pipeline_run(
+    spec_path: Annotated[Path, typer.Argument(help="An activation patching or ablation spec.")],
+    devices: Annotated[
+        str,
+        typer.Option(
+            help="Comma-separated stages in layer order, such as cpu,cpu or cuda:0,cuda:1."
+        ),
+    ],
+    project_dir: Annotated[Path | None, ProjectOption] = None,
+    microbatch_size: Annotated[
+        int | None,
+        typer.Option(
+            min=1,
+            max=4096,
+            help="Rows per slice for overlapping stages. Omit to preserve the saved schedule.",
+        ),
+    ] = None,
+) -> None:
+    """Execute a raw model across local layer workers."""
+    from logogram.api import distributed_run
+    from logogram.spec import Spec
+
+    project = _open_project(project_dir, spec_path.parent)
+    try:
+        spec = Spec.from_path(project.readable(spec_path.absolute()))
+        result = distributed_run(
+            spec,
+            project,
+            devices=[s.strip() for s in devices.split(",")],
+            microbatch_size=microbatch_size,
+        )
+        _print_summary(result.summary or {}, 10)
+        typer.echo(f"Saved {result.id}")
+    except (RuntimeError, ValueError, OSError, EOFError) as exc:
+        raise _fail(str(exc)) from exc
+
+
+@app.command("cross-layer")
+def cross_layer(
+    spec_path: Annotated[
+        Path, typer.Argument(help="A spec with pinned model weights and a pinned prompt file.")
+    ],
+    output: Annotated[Path, typer.Option(help="A new graph JSON file containing prompt text.")],
+    device: Annotated[
+        str, typer.Option(help="Fit and trace on cpu or an indexed CUDA device such as cuda:0.")
+    ] = "cpu",
+    prompt: Annotated[int, typer.Option(min=0, help="The prompt to hold out, counted from 0.")] = 0,
+    features: Annotated[int, typer.Option(help="Dictionary width per layer.")] = 32,
+    active: Annotated[int, typer.Option(help="Maximum active features per token and layer.")] = 1,
+    steps: Annotated[int, typer.Option(help="Joint optimizer updates.")] = 100,
+    seed: Annotated[int, typer.Option(help="Initialization and sampling seed.")] = 42,
+    fit_pairs: Annotated[
+        int, typer.Option(help="Maximum other clean prompts used to fit the dictionary.")
+    ] = 31,
+    weights: Annotated[
+        Path | None, typer.Option(help="Replay a matching safetensors checkpoint.")
+    ] = None,
+    save_weights: Annotated[
+        Path | None, typer.Option(help="Write a new safetensors checkpoint.")
+    ] = None,
+    project_dir: Annotated[Path | None, ProjectOption] = None,
+) -> None:
+    """Trace a local cross-layer graph and check the strongest direct decoder contribution."""
+    import json
+
+    from logogram.api import cross_layer_graph
+    from logogram.fileio import atomic_output
+    from logogram.spec import Spec
+
+    project = _open_project(project_dir, spec_path.parent)
+    try:
+        if output.exists() or output == save_weights:
+            raise ValueError("Choose different new output files.")
+        spec = Spec.from_path(project.readable(spec_path.absolute()))
+        data = cross_layer_graph(
+            spec,
+            project,
+            prompt=prompt,
+            device=device,
+            features=features,
+            active=active,
+            steps=steps,
+            seed=seed,
+            fit_pairs=fit_pairs,
+            weights=weights,
+            save_weights=save_weights,
+        )
+        with atomic_output(output, replace=False) as stream:
+            stream.write(json.dumps(data, allow_nan=False).encode())
+        typer.echo(
+            f"Saved {len(data['nodes'])} nodes and {len(data['links'])} links. Open the JSON in Evidence, Graphs."
+        )
+    except (RuntimeError, ValueError, OSError) as exc:
+        raise _fail(str(exc)) from exc
 
 
 def main() -> None:

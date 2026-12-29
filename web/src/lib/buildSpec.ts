@@ -397,7 +397,8 @@ export function buildSpec(
       if (!Number.isInteger(form.edgeDraws) || form.edgeDraws < 1 || form.edgeDraws > 16) {
         return { error: "Draw the random edges from 1 to 16 times." };
       }
-      curve = { counts: counts.values, patch: form.edgePatch, control: { seed: form.edgeSeed, draws: form.edgeDraws } };
+      if (form.edgeFrozen && form.edgeFrozen.length !== counts.values[counts.values.length - 1]) return { error: "The last count must match the frozen edges. Clear the selection to rank again." };
+      curve = { frozen: form.edgeFrozen ?? null, counts: counts.values, patch: form.edgePatch, control: { seed: form.edgeSeed, draws: form.edgeDraws } };
     }
     experiment = { kind: "edge_attribution", direction: form.direction, method: form.atpMethod, steps, curve };
   } else if (form.kind === "acdc") {
@@ -772,8 +773,14 @@ export function buildSpec(
   if (scope.kind === "features" && experiment.kind !== "attribution_patching") {
     return { error: "Only attribution patching estimates every SAE feature. Choose it, or patch chosen features." };
   }
+  if (scope.kind === "sites" && scope.report_on) {
+    if (experiment.kind !== "activation_patching" || !ctx.datasetSha || ctx.datasetSha !== form.savedDataset?.sha256 ||
+        (form.limit !== null && scope.report_on[scope.report_on.length - 1] >= form.limit)) {
+      return { error: "Frozen rows require the original dataset, a sufficient prompt limit and activation patching. Clear the row selection to use all prompts." };
+    }
+  }
   const spec: Spec = {
-    logogram_spec: 5,
+    logogram_spec: 7,
     name: form.name.trim() || suggestName({ experiment, scope }),
     notes: form.notes,
     model,
@@ -781,11 +788,11 @@ export function buildSpec(
     tokenization: formTokenization(form),
     experiment,
     // A scope set before sets had controls has neither field: it runs without them.
-    scope: scope.kind === "site_sets" ? { ...scope, sets: scope.sets.map((set) => ({ ...set, label: set.label.trim() })), singles: scope.singles ?? false, controls: scope.controls ?? null } : scope,
+    scope: scope.kind === "sites" ? { ...scope, report_on: scope.report_on ?? null } : scope.kind === "site_sets" ? { ...scope, sets: scope.sets.map((set) => ({ ...set, label: set.label.trim() })), singles: scope.singles ?? false, controls: scope.controls ?? null } : scope,
     metric,
     statistics: { bootstrap: form.bootstrap, ci: form.ci, seed: form.statSeed, cluster: form.cluster, cross },
     execution: { batch_size: form.batchSize },
-    gate,
+    gate: gate ? { ...gate, gap_direction: gate.gap_direction ?? "absolute" } : null,
     predictions: form.predictions,
     ...(sae ? { sae } : {}),
   };

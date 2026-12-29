@@ -24,12 +24,16 @@ from typing import Any
 import numpy as np
 
 from logogram.schema import Manifest
-from logogram.spec import Spec
+from logogram.spec import Spec, describe_position
 from logogram.stats import paired_difference, resample_counts, spearman
 
 
 class CompareError(ValueError):
     pass
+
+
+class PositionsDiffer(CompareError):
+    """Two runs over the same components at different positions: no site is in both."""
 
 
 def site_key(site: dict[str, Any]) -> tuple[Any, ...]:
@@ -47,6 +51,49 @@ def site_key(site: dict[str, Any]) -> tuple[Any, ...]:
     # A neuron site also names its neuron (other sites' keys are as they always were).
     neuron = site.get("neuron")
     return key if neuron is None else (*key, neuron)
+
+
+def _where(spec: Spec, sites: list[dict[str, Any]]) -> str:
+    """What a run does and where, in words: "intervenes at all positions"."""
+    kind = spec.experiment.kind
+    if kind in ("direct_logit_attribution", "probe"):
+        verb = "reads"
+    elif kind in ("attribution_patching", "edge_attribution"):
+        verb = "estimates patching at"
+    else:
+        verb = "intervenes at"
+    position = getattr(spec.scope, "position", None)
+    if position is not None:
+        return f"{verb} {describe_position(position)}"
+    keys = {s["position_key"] for s in sites}
+    if len(keys) > 1:
+        return f"{verb} several positions"
+    key = keys.pop()
+    return f"{verb} {dict(all='all positions', last='the last token').get(key, f'position {key}')}"
+
+
+def _positions_differ(
+    summary_a: dict[str, Any], summary_b: dict[str, Any], spec_a: Spec, spec_b: Spec
+) -> str | None:
+    """For two runs that share no site, whether that is only because of their positions, in words
+    for the reader."""
+
+    def components(summary: dict[str, Any]) -> list[tuple[tuple[Any, ...], dict[str, Any]]]:
+        sites = (s for s in summary["sites"] if not s.get("edge"))
+        return [(site_key({**s, "position_key": None}), s) for s in sites]
+
+    a, b = components(summary_a), components(summary_b)
+    shared = {k for k, _ in a} & {k for k, _ in b}
+    if not shared:
+        return None
+    where_a = _where(spec_a, [s for k, s in a if k in shared])
+    where_b = _where(spec_b, [s for k, s in b if k in shared])
+    if where_a == where_b:
+        return None
+    return (
+        f"Both runs cover the same components at different positions. A {where_a} and B "
+        f"{where_b}, so no difference is computed."
+    )
 
 
 def _excludes_zero(effect: dict[str, Any]) -> bool:
@@ -191,6 +238,10 @@ def compare_summaries(
         and sites_b[k]["effect"]["mean"] is not None
     ]
     if not common:
+        if spec_a is not None and spec_b is not None and not sites_a.keys() & sites_b.keys():
+            positions = _positions_differ(summary_a, summary_b, spec_a, spec_b)
+            if positions is not None:
+                raise PositionsDiffer(positions)
         raise CompareError(
             "These runs share no sites (for example a head sweep and a layer × position sweep), "
             "so they can't be compared."
@@ -325,15 +376,101 @@ def compare_runs(project: Any, run_a: str, run_b: str) -> dict[str, Any]:
     return result
 
 
+# -- direct against total effect --------------------------------------------------------------------
+
+
+def direct_against_total(project: Any, run_a: str, run_b: str) -> dict[str, Any]:
+    """Each head's direct effect, from a direct attribution, beside its total effect, from patching
+    or ablating it: ``points``, one per head both runs measured, strongest on either measure first.
+    The two are different measures with different denominators, so nothing here subtracts them.
+
+    A :class:`CompareError` says why two runs can't be read this way: they need one run of each
+    kind, over heads, on the same model and the same prompts, read the same way."""
+    from logogram.runs import load_summary
+
+    direct = total = None
+    for run_id in (run_a, run_b):
+        spec = Spec.from_path(project.readable(project.run_dir(run_id) / "spec.json"))
+        run = (run_id, spec, load_summary(project, run_id))
+        if spec.experiment.kind == "direct_logit_attribution":
+            direct = run
+        elif spec.experiment.kind in ("activation_patching", "ablation"):
+            total = run
+    if (
+        direct is None
+        or total is None
+        or any(r[2]["layout"]["kind"] != "heads" for r in (direct, total))
+    ):
+        raise CompareError(
+            "Direct and total effects need a direct attribution of every head and a run that "
+            "patches or ablates every head."
+        )
+    files = [(m.source, m.id, m.revision, m.sha256) for m in (direct[1].model, total[1].model)]
+    if files[0] != files[1]:
+        raise CompareError("The two runs used different models, so their heads aren't the same.")
+    prompts = [(d.sha256, d.limit) for d in (direct[1].dataset, total[1].dataset)]
+    if prompts[0] != prompts[1] or prompts[0][0] is None:
+        raise CompareError(
+            "The two runs used different prompts, so direct and total effects aren't drawn "
+            "against each other. Run both on the same dataset."
+        )
+    if direct[1].tokenization != total[1].tokenization:
+        raise CompareError(
+            "The two runs read the prompts with different tokenization settings (the beginning token "
+            "or the chat template), so direct and total effects aren't drawn against each other."
+        )
+    # A direct attribution that stopped early kept only the prompts it had finished.
+    n_direct, n_total = direct[2]["n_prompts"], total[2]["n_prompts"]
+    if n_direct != n_total:
+        raise CompareError(
+            f"The two runs measured different numbers of prompts ({n_direct} for the direct "
+            f"attribution, {n_total} for the other), so direct and total effects aren't drawn "
+            "against each other. Let both runs finish."
+        )
+    heads = [
+        {
+            (s["layer"], s["head"]): s
+            for s in run[2]["sites"]
+            if s["kind"] == "head" and s["effect"]["mean"] is not None
+        }
+        for run in (direct, total)
+    ]
+    points = [
+        {
+            "layer": key[0],
+            "head": key[1],
+            "label": f"L{key[0]} H{key[1]}",
+            "direct": site["effect"],
+            "total": heads[1][key]["effect"],
+        }
+        for key, site in heads[0].items()
+        if key in heads[1]
+    ]
+    if not points:
+        raise CompareError("The two runs have no head in common.")
+    points.sort(key=lambda p: -max(abs(p["direct"]["mean"]), abs(p["total"]["mean"])))
+    return {
+        "direct": direct[0],
+        "total": total[0],
+        "points": points,
+        "n_prompts": total[2]["n_prompts"],
+        "direct_ci": direct[1].statistics.ci,
+        "total_ci": total[1].statistics.ci,
+    }
+
+
 # -- reproduction: a rerun against the run it reran ------------------------------------------------
 
 
-def reproduction_of(original: Any, rerun: Any, original_id: str) -> dict[str, Any]:
+def reproduction_of(
+    original: Any, rerun: Any, original_id: str, change: str | None = None
+) -> dict[str, Any]:
     """Whether the results table ``rerun`` reproduces ``original`` (the run ``original_id``'s),
     value by value: ``identical`` when every per-prompt value matches exactly, else the largest
     change in one (``largest``; None when the tables don't hold the same rows, or values that
     aren't numbers differ), with the rows of each and ``text``, the sentence `logogram run` and the
-    app say it in."""
+    app say it in. ``change`` is what a replay changed on purpose, in words: a difference is then
+    expected, and the text gives that as its reason."""
     from logogram.results import largest_change
 
     largest = largest_change(original, rerun)
@@ -343,6 +480,11 @@ def reproduction_of(original: Any, rerun: Any, original_id: str) -> dict[str, An
         text = (
             f"Identical to {original_id}: all {original.num_rows:,} per-prompt values match "
             "exactly."
+        )
+    elif change is not None:
+        text = (
+            f"{change}, so its values can differ from {original_id}. The largest change in a "
+            f"per-prompt value is {largest:.3g}."
         )
     else:
         text = (
@@ -355,11 +497,14 @@ def reproduction_of(original: Any, rerun: Any, original_id: str) -> dict[str, An
         "rows": rerun.num_rows,
         "original_rows": original.num_rows,
         "largest": largest if largest is not None and math.isfinite(largest) else None,
+        "change": change,
         "text": text,
     }
 
 
-def reproduction(project: Any, original: str, rerun: str) -> dict[str, Any]:
+def reproduction(
+    project: Any, original: str, rerun: str, change: str | None = None
+) -> dict[str, Any]:
     """Whether the run ``rerun`` reproduced the run ``original`` of the project, value by value
     (see :func:`reproduction_of`). Both need results."""
     import pyarrow.parquet as pq
@@ -373,4 +518,4 @@ def reproduction(project: Any, original: str, rerun: str) -> dict[str, Any]:
                 "anything finished, or it was deleted."
             )
         tables.append(pq.read_table(project.readable(path)))
-    return reproduction_of(tables[0], tables[1], original)
+    return reproduction_of(tables[0], tables[1], original, change)

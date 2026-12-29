@@ -7,7 +7,7 @@ import type { MetricSpec, ModelInfo, ProjectInfo, PromptRecord, Spec } from "../
 
 const project = (id: string): ProjectInfo => ({ session_id: id, name: id, path: id, datasets: [], description: "" });
 const spec: Spec = {
-  logogram_spec: 5, name: "Recorded run", notes: "", model: { id: "tiny", source: "hub", revision: "fixed", sha256: null, device: "cpu", dtype: "float32", process_weights: false },
+  logogram_spec: 7, name: "Recorded run", notes: "", model: { id: "tiny", source: "hub", revision: "fixed", sha256: null, device: "cpu", dtype: "float32", process_weights: false },
   dataset: { path: "datasets/snapshots/fixed.jsonl", sha256: "fixed", limit: 3 }, tokenization: { prepend_bos: false, chat_template: null },
   experiment: { kind: "activation_patching", direction: "clean_to_corrupt" }, scope: { kind: "heads", position: { kind: "all" } },
   metric: { kind: "logit_diff", normalization: "dataset_gap" }, statistics: { bootstrap: 200, seed: 7, ci: 0.95, cluster: null, cross: null }, execution: { batch_size: 2 }, gate: null,
@@ -22,6 +22,32 @@ test("saved analyses retain BOS, the chat template, prompt limit, batch and pinn
   expect(edited.key).not.toBe(context.key);
   expect(edited.options.prepend_bos).toBe(true);
   expect(analysisContext({ ...state, project: project("two") }).key).not.toBe(context.key);
+});
+
+test("a baseline checked in the form still counts when the run reads its own copy of the prompts", () => {
+  const info = { id: "tiny", source: "hub", revision: "fixed", sha256: null, dtype: "float32", device: "cpu", process_weights: false } as ModelInfo;
+  const auto: Spec = { ...spec, model: { ...spec.model, device: "auto" } };
+  const form = { ...DEFAULT_FORM, prependBos: false, limit: 3, batchSize: 2 };
+  const setUp = { ...useStore.getInitialState(), project: project("one"), model: { state: "ready" as const, info }, form,
+    analysisSource: "form" as const, datasetPath: "datasets/ioi.jsonl",
+    dataset: { name: "ioi.jsonl", path: "datasets/ioi.jsonl", n: 8, sha256: "fixed", records: [] } as never };
+  const checked = analysisContext(setUp);
+  // The run was asked for on "auto", and following it opens the snapshot, which has the same hash.
+  const following = { ...setUp, activeRunId: "run", analysisSource: "run" as const, runDetails: { run: { spec: auto } }, datasetPath: spec.dataset.path };
+  expect(analysisContext(following).error).toBeNull();
+  expect(analysisContext(following).baselineKey).toBe(checked.baselineKey);
+  // The form afterwards, still on the run's copy.
+  expect(analysisContext({ ...following, analysisSource: "form" }).baselineKey).toBe(checked.baselineKey);
+  // Other prompts, another model or another metric are not checked, and neither is a file without a hash.
+  const others = [
+    { ...following, runDetails: { run: { spec: { ...auto, dataset: { ...auto.dataset, sha256: "other" } } } } },
+    { ...following, model: { state: "ready" as const, info: { ...info, revision: "other" } } },
+    { ...setUp, form: { ...form, metric: "prob_diff" as const } },
+    { ...setUp, dataset: null },
+  ];
+  for (const other of others) expect(analysisContext(other).baselineKey).not.toBe(checked.baselineKey);
+  const paths = ["datasets/a.jsonl", "datasets/b.jsonl"].map((datasetPath) => analysisContext({ ...setUp, dataset: null, datasetPath }).baselineKey);
+  expect(paths[0]).not.toBe(paths[1]);
 });
 
 test("a prompt pair is tokenized again only when what its tokens depend on changes", () => {

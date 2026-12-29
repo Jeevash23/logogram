@@ -1,0 +1,64 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.order {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.groups {
+  width: auto;
+  max-width: 640px;
+  align-self: flex-start;
+}
+
+.groups caption {
+  padding-bottom: 4px;
+  text-align: left;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.groups th,
+.groups td {
+  padding-right: 18px;
+}
+
+.groups .number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The group's name is a row's heading: read like its values, on the same hairline. */
+.groups tbody th {
+  position: static;
+  border-bottom-color: var(--line-soft);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}

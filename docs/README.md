@@ -7,6 +7,8 @@ the app and the methods, from a first run to the exact definition of every numbe
 
 ## Start here
 
+See the [complete handbook](handbook.md) for setup, methods, examples and troubleshooting.
+
 * [Getting started](getting-started.md): install Logogram, open the IOI example, run it, and read
   the map, the inspector and the logogram.
 * [The workbench](workbench.md): what each workspace and view is for.
@@ -24,6 +26,13 @@ the same four, and walks through the first in moving figures.
 | [How does it flow?](concepts/choosing-a-method.md#how-does-it-flow) | Which paths carry the answer, and the circuit they form. | [Find a circuit with ACDC](concepts/acdc.md) |
 | [What does a site represent?](concepts/choosing-a-method.md#what-does-a-site-represent) | What a part of the model encodes, and whether the model uses it. | [Find a direction and test it](guides/find-and-test-a-direction.md) |
 | [What does adding a direction do?](concepts/choosing-a-method.md#what-does-adding-a-direction-do) | How the answer moves when the model is pushed along a direction. | [Steering](concepts/steering.md) |
+
+[Test a frozen head or edge circuit](guides/frozen-circuits.md) covers local graph imports,
+joint interventions, replication bundles and worker projects. The [validation record](guides/validation.md)
+lists the measurements made with independent code and what remains untested.
+[Trace a cross-layer feature](guides/native-graphs.md) covers native dictionaries, live
+interventions and runs split by layer across workers on one machine, for GPT-2, GPT-NeoX,
+Llama, Qwen2 and Qwen3.
 
 ## Concepts
 

@@ -258,7 +258,7 @@ def test_verdicts_say_which_sites_keep_their_sign_and_size():
 
     holds = row([(0.5, 0.4, 0.6), (0.55, 0.45, 0.65), (0.52, 0.41, 0.63)])
     assert holds["verdict"] == "holds" and holds["above"] == [0, 1, 2] and holds["below"] == []
-    assert holds["text"].startswith("Keeps its sign and size at all 3 bootstrap seeds")
+    assert holds["text"].startswith("Consistent direction at all 3 bootstrap seeds")
     assert "excludes zero at every one" in holds["text"] and holds["excludes_zero"] == "every"
     assert holds["spread"]["sd"] == pytest.approx(statistics.stdev([0.5, 0.55, 0.52]))
     assert holds["half_width"] == pytest.approx(0.1)
@@ -270,8 +270,10 @@ def test_verdicts_say_which_sites_keep_their_sign_and_size():
     assert "above zero at bootstrap seed 0 and below zero at bootstrap seed 2" in sign["text"]
     # Opposite signs that neither interval is sure of aren't a flip.
     unsure = row([(0.05, -0.1, 0.2), (-0.03, -0.2, 0.1)])
-    assert unsure["verdict"] == "holds" and unsure["excludes_zero"] == "none"
-    assert "includes zero at every one, so no value shows an effect" in unsure["text"]
+    assert unsure["verdict"] == "uncertain" and unsure["excludes_zero"] == "none"
+    assert "Direction uncertain" in unsure["text"]
+    assert row([(-0.6, -1.5, 0.3), (0.6, -0.3, 1.5)])["verdict"] == "uncertain"
+    assert row([(0.5, 0.4, 0.6), (0.5, 0.5, 0.5)])["verdict"] == "uncertain"
     # Missing values are left out, never read as zero, and say why.
     gap = row(
         [(0.5, 0.4, 0.6), None, (0.52, 0.41, 0.63), None], [None, "the run failed", None, "no run"]
@@ -318,7 +320,10 @@ def test_the_command_line_sweeps_seeds_and_datasets(
     assert result.exit_code == 0, result.output
     assert f"{original.run_id} stands in for donor seed 0: it isn't run again." in result.output
     assert "Running donor seed 2 (2 of 2)" in result.output
-    assert "sites keep their sign and size across 3 donor seeds" in result.output
+    assert (
+        "sites show consistent direction with overlapping intervals across 3 donor seeds"
+        in result.output
+    )
     assert "Chosen on the first value, donor seed 0" in result.output
     swept = [r for r in project.list_runs() if isinstance(r.derived_from, SweepMember)]
     assert sorted(r.derived_from.index for r in swept) == [1, 2]

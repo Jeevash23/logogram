@@ -47,7 +47,7 @@ test("prompt pairs are searched, paged, chosen, edited and removed, then saved a
   await expect(page.getByRole("heading", { level: 1, name: "150 prompt pairs in ioi.jsonl" })).toBeVisible();
   const original = await readDataset(page, "datasets/ioi.jsonl");
   const row = (i: number) => page.getByRole("button", { name: `Select prompt ${i}`, exact: true });
-  const strip = page.getByText(/^Prompt \d+ of 150$/);
+  const strip = page.getByText(/^Prompt \d+ · 150 prompts$/);
 
   // A hundred rows a page, and every row reachable.
   await expect(page.getByText("Rows 1–100 of 150").first()).toBeVisible();
@@ -66,7 +66,7 @@ test("prompt pairs are searched, paged, chosen, edited and removed, then saved a
   await page.keyboard.press("ArrowDown");
   await expect(row(1)).toBeFocused();
   await expect(row(1)).toHaveAttribute("aria-pressed", "true");
-  await expect(strip).toHaveText("Prompt 1 of 150");
+  await expect(strip).toHaveText("Prompt 1 · 150 prompts");
   await page.keyboard.press("End");
   await expect(row(149)).toBeFocused();
   await expect(page.getByText("Rows 101–150 of 150").first()).toBeVisible();
@@ -76,21 +76,21 @@ test("prompt pairs are searched, paged, chosen, edited and removed, then saved a
   await expect(row(100)).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(row(99)).toBeFocused();
-  await expect(strip).toHaveText("Prompt 99 of 150");
+  await expect(strip).toHaveText("Prompt 99 · 150 prompts");
   await row(5).focus();
   await page.keyboard.press("Enter");
   await expect(row(5)).toHaveAttribute("aria-pressed", "true");
   await expect(row(99)).toHaveAttribute("aria-pressed", "false");
   await row(6).focus();
   await page.keyboard.press("Space");
-  await expect(strip).toHaveText("Prompt 6 of 150");
+  await expect(strip).toHaveText("Prompt 6 · 150 prompts");
   // A row's number is the table's one stop for the Tab key: the chosen row's.
   await expect(row(6)).toHaveAttribute("tabindex", "0");
   await expect(row(5)).toHaveAttribute("tabindex", "-1");
   // A prompt chosen elsewhere brings its page with it.
   await row(99).click();
   await page.getByRole("button", { name: "Next prompt (])" }).click();
-  await expect(strip).toHaveText("Prompt 100 of 150");
+  await expect(strip).toHaveText("Prompt 100 · 150 prompts");
   await expect(row(100)).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Rows 101–150 of 150").first()).toBeVisible();
   await page.getByRole("button", { name: "Previous page" }).first().click();

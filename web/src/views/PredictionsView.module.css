@@ -8,7 +8,8 @@
 .reportHeading h2 { font-size: 22px; letter-spacing: -.025em; font-weight: 550; margin-bottom: 5px; }
 .reportHeading h2 span { font-size: 16px; color: var(--muted); margin-left: 8px; }
 .trace { min-width: 0; padding: 16px 0; }
-.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; padding: 0 0 15px 52px; }
+.traceControls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-bottom: 12px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; }
 .legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { display: inline-block; width: 20px; border-top: 2px solid var(--text); }
 .legend .dashed { border-top: 2px dashed var(--muted); }
@@ -23,3 +24,7 @@
 .tokens small, .tokens > span > span { font-size: 10px; color: var(--muted); }
 .tokens strong { font-size: 12px; font-weight: 550; }
 .readout { display: block; font-size: 10px; color: var(--muted); padding: 0 6px; }
+/* The batch is part of the record: its size in the line, its members on request. */
+.batch { font-size: var(--text-xs); color: var(--muted); max-width: 720px; line-height: 1.5; }
+.batch summary { cursor: pointer; width: fit-content; }
+.keep { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }

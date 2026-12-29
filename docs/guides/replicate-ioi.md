@@ -105,6 +105,60 @@ answer *need* these heads?), resample ablation instead of patching, or more dono
 conclusion changes is flagged on the map. See [check a finding's
 robustness](check-robustness.md).
 
+## 8. Test three frozen heads on new templates
+
+With the example's pinned GPT-2 weights cached, run this from the repository root in the
+Logogram environment. Omit `--parent` for a temporary project, or choose a parent where
+`ioi-confirmation` does not already exist.
+
+```bash
+python scripts/confirm_ioi.py --parent experiments
+```
+
+This worked example runs locally on CPU. It writes a project and prints a JSON summary.
+
+1. Estimate the effects of all heads with attribution patching on 32 discovery pairs from
+   three sentence templates. Freeze the three largest estimates by magnitude, including
+   their signs. The clean logit gap over the corrupt prompts must be at least 0.5 and
+   the model must prefer the answer on at least 60% of clean prompts in each run.
+2. Patch each selected head exactly on 32 new pairs from four other template IDs.
+   For each head, check whether the sign agrees and the two-sided bootstrap p-value,
+   Holm-adjusted over these three tests, is below 0.05. Read the raw logit changes,
+   normalized estimates, intervals and the number of preferences that actually flipped.
+3. Patch all three together. Compare the joint effect with eight random sets of the same
+   size and layer composition. This small reference sample is descriptive.
+4. Repeat the measurements after replacing the names in the corrupt prompts with three
+   other names. Each pair retains its clean prompt, answer and distractor. Read this as a
+   sensitivity check. The primary and secondary measurements share the same clean prompts.
+
+The example uses 10,000 prompt resamples. The intervals describe variation across prompts
+within the sample. Four template IDs give little information about the population of all
+possible templates. Do not infer that a set of heads is sufficient for the whole task
+from a successful patch.
+
+### Reference result on GPT-2 small
+
+These are CPU float32 measurements on the model revision pinned by the example.
+The individual effects are normalized by the mean gap in their own condition.
+The brackets give 95% prompt bootstrap intervals.
+
+| Head | Discovery estimate | Flip patch | ABC patch | Flip counts, primary / ABC |
+|---|---:|---:|---:|---:|
+| L10 H7 | −0.357 | −0.442 [−0.521, −0.366] | −0.460 [−0.629, −0.341] | 0 / 7 |
+| L8 H6 | +0.303 | +0.212 [+0.179, +0.244] | −0.020 [−0.052, +0.017] | 4 / 2 |
+| L9 H9 | +0.268 | +0.128 [+0.086, +0.170] | +0.647 [+0.496, +0.856] | 2 / 10 |
+
+All three met the primary criterion. L8 H6 missed it on ABC (Holm p = 0.276).
+The interval there includes zero, so these data do not establish a reversal.
+The three heads together recovered 0.280 of the primary gap, above all eight matched
+sets (largest 0.028). Under ABC they recovered 0.154, and one matched set reached 0.354.
+The conclusion depends on the corruption. These results illustrate the workflow on one
+checkpoint and a small set of templates.
+
+For a separate implementation check on the **bundled** IOI dataset, use
+`python scripts/check_ioi_heads.py`. It patches three reference heads using Transformers
+directly. Those reference heads differ from the candidates selected by this experiment.
+
 ## From Python
 
 The [IOI notebook](../../notebooks/ioi-head-patching.ipynb) runs steps 1, 2 and 7 with

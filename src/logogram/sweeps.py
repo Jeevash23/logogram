@@ -49,7 +49,7 @@ if TYPE_CHECKING:
 
 FieldKind = Literal["seed", "dataset", "revision"]
 Choose = Literal["first", "all"]
-Verdict = Literal["holds", "size", "sign", "unknown"]
+Verdict = Literal["holds", "size", "sign", "uncertain", "unknown"]
 
 # A sweep runs at least two values, and at most this many.
 MAX_VALUES = 256
@@ -187,6 +187,16 @@ def field_value(spec: Spec, field: SweepField) -> Any:
             )
         return spec.model.revision
     raise SweepError(f"Logogram can't sweep {path!r}. It sweeps {', '.join(FIELDS)}.")
+
+
+def refuse_split_runs(spec: Spec) -> None:
+    """Refuse to sweep a run split into pipeline microbatches: the queue runs a sweep on one model,
+    which can't follow that schedule, so every one of its runs would fail."""
+    if spec.execution.microbatch_size is not None:
+        raise SweepError(
+            "A sweep can't use a run split into pipeline microbatches. Sweep the run it was "
+            "replayed from, or remove execution.microbatch_size from the spec."
+        )
 
 
 def sweepable_fields(spec: Spec) -> list[tuple[SweepField, Any]]:
@@ -335,6 +345,10 @@ def variant_spec(spec: Spec, field: SweepField, value: Any, project: Project | N
     _set(data, field.path, value)
     allowed = {field.path}
     if field.kind == "dataset":
+        if data["scope"].get("report_on") is not None:
+            raise SweepError(
+                "Frozen prompt rows belong to one dataset. Clear the row selection first."
+            )
         if project is None:
             raise SweepError("A sweep over datasets needs the project they are in.")
         data["dataset"]["sha256"] = _sha256(project, value)
@@ -424,6 +438,7 @@ def plan_sweep(
     ``original`` is the run the spec came from, if it came from one: when it has finished and its
     value is one of the sweep's, it stands in for that value and that value isn't run again. Each
     planned run's ``derived_from`` records the sweep in its manifest."""
+    refuse_split_runs(spec)
     chosen = get_field(field)
     field_value(spec, chosen)  # the spec has the field to vary, or says why not
     checked = check_values(project, chosen, values)
@@ -682,6 +697,8 @@ def _site_row(
         verdict = "sign"
     elif apart:
         verdict = "size"
+    elif len(above) + len(below) != len(measured):
+        verdict = "uncertain"
     else:
         verdict = "holds"
 
@@ -706,16 +723,16 @@ def _site_row(
             f"Changes size: its intervals at {_names(field, labels, apart or [])} exclude each "
             "other."
         )
-    else:
-        confident = len(above) + len(below)
-        zero = (
-            "Its interval excludes zero at every one."
-            if confident == len(measured)
-            else "Its interval includes zero at every one, so no value shows an effect."
-            if confident == 0
-            else f"Its interval excludes zero at {confident} of them."
+    elif verdict == "uncertain":
+        text = (
+            f"Direction uncertain across {every}. At least one interval includes zero "
+            "or is unavailable. Overlap alone cannot establish stability."
         )
-        text = f"Keeps its sign and size at {every}: no two intervals exclude each other. {zero}"
+    else:
+        text = (
+            f"Consistent direction at {every}. Its interval excludes zero at every one. "
+            "Overlapping intervals do not establish equal effects."
+        )
     # Where its intervals exclude zero: at every value that measured it, at some, or at none.
     confident = len(above) + len(below)
     excludes = (
@@ -883,7 +900,8 @@ def sweep_table(
 
     finished = sum(1 for s in summaries if s is not None)
     counts = {
-        v: sum(1 for s in sites if s["verdict"] == v) for v in ("holds", "size", "sign", "unknown")
+        v: sum(1 for s in sites if s["verdict"] == v)
+        for v in ("holds", "size", "sign", "uncertain", "unknown")
     }
     first_summary = next((s for s in summaries if s is not None), None)
     statistics_info = (first_summary or {}).get("statistics") or {}
@@ -925,9 +943,9 @@ def sweep_table(
     elif not sites:
         headline = "The runs of this sweep measured no sites"
     else:
-        keep = "site keeps its" if len(sites) == 1 else "sites keep their"
+        keep = "site shows" if len(sites) == 1 else "sites show"
         across = field.label if finished == 1 else field.plural
-        headline = f"{held} of {len(sites)} {keep} sign and size across {finished} {across}"
+        headline = f"{held} of {len(sites)} {keep} consistent direction with overlapping intervals across {finished} {across}"
     return {
         "sweep": sweep.id,
         "field": field.path,

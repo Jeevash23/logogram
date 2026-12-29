@@ -4,7 +4,7 @@ A run's intervals say how much its result would move with other prompts like its
 out everything else that could change it: the seed of a resample ablation or of a split, which
 prompts a generator happened to write, or the point in training a checkpoint came from. A
 **sweep** runs one spec once for each of several values of one choice, and shows which of its
-strongest sites keep their sign and size across them.
+strongest sites show consistent direction with overlapping intervals across them.
 
 ## What can be swept
 
@@ -23,7 +23,7 @@ run stands in for its own value, which isn't run again.
 
 ## In the app
 
-1. On a finished run's results, press **Sweep…**.
+1. On a finished run's results, choose **More → Sweep…**.
 2. Choose what to vary. For datasets, choose files of the project, or let Logogram generate them
    with the task's generator, one per seed. For revisions, type them, or list the repository's
    branches and tags from Hugging Face when you ask.
@@ -43,7 +43,8 @@ which), and for each site:
 
 | Verdict | When |
 |---|---|
-| Keeps its sign and size | No two of its intervals exclude each other. The view also says whether its interval excludes zero at every value, some or none |
+| Consistent direction | Every interval lies on the same side of zero and all overlap. This does not establish equivalence |
+| Direction uncertain | No clear separation and at least one interval includes zero or is unavailable |
 | Changes size | Two of its intervals exclude each other |
 | Flips sign | It is above zero at one value and below zero at another, with both intervals excluding zero |
 | Unknown | It was measured at fewer than two values |
@@ -66,7 +67,7 @@ logogram sweep SPEC.json --datasets ioi-seed1.jsonl,ioi-seed2.jsonl,ioi-seed3.js
 logogram sweep RUN --revisions step1000,step8000,step64000,step143000  # Pythia's checkpoints
 ```
 
-It runs the values in turn, then prints which of the strongest sites keep their sign and size.
+It runs the values in turn, then prints which of the strongest sites show consistent direction with overlapping intervals.
 `--choose all` chooses the sites on every value, `--top N` shows more of them, and `--csv FILE`
 writes every shown site at every value.
 
@@ -82,9 +83,9 @@ again = lg.load_sweep(project, seeds.id)
 ## Two examples
 
 **Is the IOI circuit a property of these prompts?** Generate the IOI task with seeds 1, 2 and 3
-(**Prompts → Generate a task**), and sweep the example's run over the three datasets. Heads that
-keep their sign and size carry the behavior on any prompts the generator writes; one that
-changes size depends on the sample.
+(**Prompts → Generate a task**), and sweep the example's run over the three datasets. Check which heads have the same
+direction across these particular samples. To test wider generalization, reserve new templates
+before selecting heads. Overlapping intervals alone cannot establish equal effects.
 
 **When does a circuit form?** Run a spec on Pythia-160m and sweep `model.revision` over
 `step1000`, `step8000`, `step32000` and `step143000`. Generate the prompts with the model loaded,

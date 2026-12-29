@@ -1163,7 +1163,7 @@ def _induction_experiments(toy: Toy) -> list[ToyExperiment]:
             ),
             dataset=data,
             experiment=_PATCH,
-            scope={"kind": "sites", "sites": _inputs((prev, ind))},
+            scope={"kind": "sites", "report_on": None, "sites": _inputs((prev, ind))},
             expect={
                 _label(_site("v", prev.layer, prev.head)): 1.0,
                 _label(_site("k", ind.layer, ind.head)): 1.0,
@@ -1295,7 +1295,7 @@ def _ioi_experiments(toy: Toy) -> list[ToyExperiment]:
             ),
             dataset=data,
             experiment=_PATCH,
-            scope={"kind": "sites", "sites": _inputs((prev, ind, inh, mover))},
+            scope={"kind": "sites", "report_on": None, "sites": _inputs((prev, ind, inh, mover))},
             expect={
                 _label(_site("q", ind.layer, ind.head)): 1.0,
                 _label(_site("v", inh.layer, inh.head)): 1.0,
@@ -1411,7 +1411,11 @@ def _ioi_experiments(toy: Toy) -> list[ToyExperiment]:
                 "control": True,
                 "continuations": None,
             },
-            scope={"kind": "sites", "sites": [_site("resid_post", inh.layer, None, _LAST)]},
+            scope={
+                "kind": "sites",
+                "report_on": None,
+                "sites": [_site("resid_post", inh.layer, None, _LAST)],
+            },
             expect={
                 f"{_label(_site('resid_post', inh.layer, None, _LAST))} ×{c}": value
                 for c, value in (("0.5", 2 / 3), ("1", 1.0), ("2", 1.0))
@@ -1456,7 +1460,7 @@ def spec_of(name: str, experiment: ToyExperiment, dataset_sha256: str | None = N
 
     return Spec.model_validate(
         {
-            "logogram_spec": 5,
+            "logogram_spec": 7,
             "name": experiment.name,
             "notes": experiment.notes,
             "model": model_ref(name),

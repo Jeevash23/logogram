@@ -201,3 +201,25 @@ def test_the_server_lists_and_opens_each_example(client: TestClient, tmp_path: P
     assert default.json()["path"] == str((tmp_path / "work" / "ioi-example").resolve())
     unknown = client.post("/api/projects/example", json={"example": "../x"}, headers=HEADERS)
     assert unknown.status_code == 400 and "no example called" in unknown.json()["error"]
+
+
+def test_induction_starter_keeps_the_users_copy(client: TestClient, tmp_path: Path):
+    endpoint = "/api/projects/induction-toy"
+    opened = client.post(endpoint, headers=HEADERS)
+    assert opened.status_code == 200, opened.text
+    folder = tmp_path / "work" / "toy-induction"
+    assert Path(opened.json()["path"]) == folder
+    assert (folder / "model" / "model.safetensors").is_file()
+    draft = folder / "experiments" / "which-heads" / "spec.json"
+    spec = json.loads(draft.read_text())
+    spec["notes"] = "My own prediction"
+    draft.write_text(json.dumps(spec))
+    assert client.post(endpoint, headers=HEADERS).status_code == 200
+    assert json.loads(draft.read_text()) == spec
+
+
+def test_induction_starter_refuses_a_link(client: TestClient, tmp_path: Path):
+    folder = tmp_path / "work" / "toy-induction"
+    folder.parent.mkdir(exist_ok=True)
+    folder.symlink_to(tmp_path, target_is_directory=True)
+    assert client.post("/api/projects/induction-toy", headers=HEADERS).status_code == 400

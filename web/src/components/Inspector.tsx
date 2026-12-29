@@ -608,7 +608,7 @@ function Evidence({
           <>
             <dt>q-value</dt>
             <dd>
-              {qText(site.q)} <span className={s.muted}>the share of false findings expected among {unit} this strong</span>
+              {qText(site.q)} <span className={s.muted}>compare with the chosen false discovery rate</span>
             </dd>
           </>
         )}
@@ -616,7 +616,7 @@ function Evidence({
           <>
             <dt>Holm p-value</dt>
             <dd>
-              {qText(site.p_holm)} <span className={s.muted}>the chance that any of the {unit} reported this strong is a false finding</span>
+              {qText(site.p_holm)} <span className={s.muted}>compare with the family-wise error threshold across {count(nSites)} {unit}</span>
             </dd>
           </>
         )}

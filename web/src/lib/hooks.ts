@@ -1,8 +1,10 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
+import { api } from "../api/client";
 import type { RunDetail, SiteResult } from "../api/types";
 import { runView, useStore } from "../store/app";
 import { analysisContext } from "./analysis";
+import { indexedGpus } from "./devices";
 import { layerProfile } from "./logogram";
 
 export function useAnalysisContext() {
@@ -18,6 +20,21 @@ export function useAnalysisContext() {
   const mapOverlay = useStore((s) => s.mapOverlay);
   return useMemo(() => analysisContext({ form, model, datasetPath, dataset, project, analysisSource, activeRunId, runDetails, view, mapOverlay }),
     [form, model, datasetPath, dataset, project, analysisSource, activeRunId, runDetails, view, mapOverlay]);
+}
+
+/** The devices a graph or a stage of a split run can use on this machine, each GPU by its index. Read
+ * while ``open``: the CPU alone until the answer arrives. */
+export function useStageDevices(open: boolean): string[] {
+  const [devices, setDevices] = useState(["cpu"]);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    api.system().then((system) => {
+      if (!cancelled) setDevices(["cpu", ...indexedGpus(system).map((gpu) => `cuda:${gpu.index}`), ...(system.mps_available ? ["mps"] : [])]);
+    }, () => undefined);
+    return () => { cancelled = true; };
+  }, [open]);
+  return devices;
 }
 
 const MODEL_NAMES: Record<string, string> = {

@@ -17,3 +17,13 @@ export const HOLDS_RHO = 0.8;
 
 /** An SAE fits poorly when it explains less than this share of the activations' variance. */
 export const POOR_FIT = 0.6;
+
+/** A cross-layer graph doesn't explain its answer when its reconstruction error contributes more than
+ * this many times the size of the answer's logit difference: the transcoder missed more than the
+ * whole of what the graph is about. */
+export const ERROR_OVER_ANSWER = 1;
+
+/** Keep the engine's normalization warning visible on screen and on exported figures. */
+export function baselineWarning(warnings: string[]) {
+  return warnings.find(w => w.includes("clean–corrupt gap") && w.includes("normalized effects"));
+}

@@ -514,3 +514,47 @@ def test_the_server_loads_fits_and_explores_an_sae(tiny_backend, tmp_path, monke
     assert client.get("/api/state", headers=headers).json()["sae"] == {"state": "none"}
     missing = client.post("/api/sae/fit", json=body, headers=headers)
     assert missing.status_code == 409
+
+
+def test_verification_freezes_discovery_order_and_reporting_rows(
+    tiny_backend, project, spec_factory, exact
+):
+    import pyarrow.parquet as pq
+
+    from logogram.compare import compare_runs
+    from logogram.spec import Spec
+
+    spec = spec_factory(
+        sae=SAE_REF,
+        experiment={"kind": "attribution_patching", "direction": "clean_to_corrupt"},
+        scope={
+            "kind": "features",
+            "position": {"kind": "all"},
+            "top": 4,
+            "choose_on": 0.5,
+            "seed": 3,
+        },
+    )
+    estimated = run_spec(spec, project, backend=tiny_backend, sae=exact)
+    summary = estimated.summary
+    assert summary and summary["n_prompts"] == 6
+    saved = Spec.from_path(estimated.folder / "spec.json")
+    first = [s["feature"] for s in summary["sites"][:2]]
+    summary["sites"][-1]["effect"]["mean"] = 1e10
+    check = verification_spec(saved, summary, 2)
+    assert [s.feature for s in check.scope.sites] == first
+    assert Spec.model_validate_json(check.model_dump_json()) == check
+    patched = run_spec(check, project, backend=tiny_backend, sae=exact)
+    assert patched.status == "finished", patched.manifest
+    rows = pq.read_table(patched.folder / "results.parquet")["prompt"].to_pylist()
+    assert sorted(set(rows)) == summary["features"]["reported_on"] == [1, 2, 5, 6, 9, 11]
+    from logogram.report import methods_text
+
+    assert "zero-based indices 1, 2, 5, 6, 9, 11" in methods_text(
+        check, patched.summary, patched.manifest, patched.run_id
+    )
+    assert not set(rows).intersection(summary["features"]["chosen_on"])
+    assert compare_runs(project, estimated.run_id, patched.run_id)["paired"]
+    summary["features"]["reported_on"] = []
+    with pytest.raises(ValueError, match="saved split"):
+        verification_spec(saved, summary, 2)

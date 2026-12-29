@@ -7,7 +7,7 @@ import { ScaleBar } from "../components/Heatmap/ScaleBar";
 import { Button, Callout, Empty, Segmented, Spinner } from "../components/ui";
 import { useAnalysisContext } from "../lib/hooks";
 import { inkScale } from "../lib/color";
-import { visibleToken } from "../lib/format";
+import { promptLabel, visibleToken } from "../lib/format";
 import { useStore } from "../store/app";
 import { HeadKinds } from "./HeadKinds";
 import s from "./views.module.css";
@@ -159,7 +159,7 @@ export function AttentionView() {
           <Segmented label="Prompt" value={which} onChange={setWhich} options={[{ value: "clean", label: "Clean" }, { value: "corrupt", label: "Corrupt" }]} />
           <Button size="small" variant="ghost" icon="chevronLeft" aria-label="Previous prompt" disabled={index === 0} onClick={() => setIndex(index - 1)} />
           <span className={s.small}>
-            prompt {index} of {n}
+            {promptLabel(index, n)}
           </span>
           <Button size="small" variant="ghost" icon="chevronRight" aria-label="Next prompt" disabled={index >= n - 1} onClick={() => setIndex(index + 1)} />
           {loading && <Spinner />}

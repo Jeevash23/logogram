@@ -28,9 +28,11 @@ from logogram.spec import (
     IndexPosition,
     LogProbDiffMetric,
     PredictionSettings,
+    Statistics,
     UserTurn,
     describe_metric,
 )
+from logogram.stats import mean_interval, subset_counts
 
 # A spec's tokenization.chat_template: how prompts are wrapped (None: read as they are).
 ChatTemplate = UserTurn | AssistantPrefix | None
@@ -335,6 +337,102 @@ def attention_report(
         "n_average": len(same),
         "n_total": len(prepared),
         "length": length,
+    }
+
+
+def head_reads(
+    backend: ModelBackend,
+    records: list[PromptRecord],
+    *,
+    heads: list[tuple[int, int]],
+    statistics: Statistics,
+    query: str = "last",
+    which: str = "clean",
+    prepend_bos: bool = True,
+    batch_size: int = 64,
+    chat_template: ChatTemplate = None,
+) -> dict[str, Any]:
+    """What each of ``heads`` reads from one token: its mean attention from ``query`` (the last
+    token, or a label) to the first token and to every labelled one.
+
+    Each prompt is read at its own labels' tokens, so prompts of any length are averaged together.
+    ``elsewhere`` is the attention to every other token. A column's ``n`` counts the prompts that
+    have its label at or before the query, since a head can't read a later token. The intervals
+    resample prompts (or clusters) with ``statistics``, as a run's do."""
+    info = backend.info
+    for layer, head in heads:
+        if not 0 <= layer < info.n_layers or not 0 <= head < info.n_heads:
+            raise ValueError(f"L{layer} H{head} doesn't exist in this model.")
+    if not heads:
+        raise ValueError("Choose at least one head.")
+    prepared, _ = prepare_with_issues(backend, records, prepend_bos, chat_template=chat_template)
+    if not prepared:
+        raise ValueError("None of these prompts can be used; fix them in the dataset first.")
+    places = [p.labels_of(which) for p in prepared]
+    at: dict[str, list[int]] = {}
+    for labels in places:
+        for label, pos in labels.items():
+            at.setdefault(label, []).append(pos)
+    names = sorted(at, key=lambda label: (sum(at[label]) / len(at[label]), label))
+    if query != "last" and query not in at:
+        raise ValueError(f"No prompt has a position labelled {query!r}.")
+    # Where each prompt is read from: the prompts without the label have no such token.
+    start = [
+        p.length_of(which) - 1 if query == "last" else places[i].get(query)
+        for i, p in enumerate(prepared)
+    ]
+    keys = ["first", *names, "elsewhere"]
+    values = np.full((len(heads), len(keys), len(prepared)), np.nan)
+    layers = sorted({layer for layer, _ in heads})
+    for group in group_by_length(prepared, which):
+        tokens = group.tokens(which)
+        for begin in range(0, len(group.members), batch_size):
+            members = group.members[begin : begin + batch_size]
+            patterns = backend.attention_patterns(tokens[begin : begin + batch_size], layers)
+            for h, (layer, head) in enumerate(heads):
+                pattern = float64(patterns[layer][:, head]).cpu().numpy()
+                for row, i in enumerate(members):
+                    q = start[i]
+                    if q is None:
+                        continue
+                    shown = {0}
+                    values[h, 0, i] = pattern[row, q, 0]
+                    for k, name in enumerate(names, start=1):
+                        pos = places[i].get(name)
+                        if pos is not None and pos <= q:
+                            values[h, k, i] = pattern[row, q, pos]
+                            shown.add(pos)
+                    values[h, -1, i] = pattern[row, q].sum() - pattern[row, q, sorted(shown)].sum()
+    metas = [p.record.meta or {} for p in prepared]
+    cells: list[list[dict[str, float | None] | None]] = [[] for _ in heads]
+    columns = []
+    for k, key in enumerate(keys):
+        members = np.flatnonzero(~np.isnan(values[0, k]))
+        # By its place: a dataset may call a label "first" or "elsewhere" too.
+        columns.append({"key": key, "label": 0 < k < len(keys) - 1, "n": len(members)})
+        if len(members) == 0:
+            for row in cells:
+                row.append(None)
+            continue
+        part = values[:, k, members]
+        lo = hi = np.full(len(heads), np.nan)
+        counts = subset_counts([metas[i] for i in members], statistics)
+        if counts is not None:
+            lo, hi = mean_interval(part, counts, statistics.ci)
+        for row, m, a, b in zip(cells, part.mean(axis=1), lo, hi, strict=True):
+            row.append({"mean": _f(m), "lo": _f(a), "hi": _f(b)})
+    firsts = {p.tokens_of(which).tokens[0] for p in prepared}
+    return {
+        "which": which,
+        "query": query,
+        "heads": [{"layer": layer, "head": head} for layer, head in heads],
+        "columns": columns,
+        "cells": cells,
+        # Named only when every prompt starts with it.
+        "first_token": firsts.pop() if len(firsts) == 1 else None,
+        "n": sum(q is not None for q in start),
+        "n_total": len(records),
+        "ci": statistics.ci,
     }
 
 

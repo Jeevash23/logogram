@@ -14,6 +14,7 @@ the run's confidence level), Benjamini–Hochberg q-values and Holm-adjusted p-v
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -411,8 +412,8 @@ def _average_ties(sorted_values: np.ndarray, order: np.ndarray, B: int) -> np.nd
 
 def bootstrap_pvalues(boot: np.ndarray) -> np.ndarray:
     """Two-sided bootstrap p-values for "the mean effect is zero": twice the smaller share of
-    resamples on either side of zero (with the usual +1), so p < α exactly when the percentile
-    interval at level 1 - α excludes zero. NaN for sites without finite resamples."""
+    resamples on either side of zero (with the usual +1), with finite resolution
+    2 / (resamples + 1). NaN for sites without finite resamples."""
     B = boot.shape[1]
     with np.errstate(invalid="ignore"):
         below = (boot <= 0).sum(axis=1)
@@ -440,15 +441,15 @@ def bh_qvalues(p: np.ndarray) -> np.ndarray:
     return q
 
 
-def holm_pvalues(p: np.ndarray) -> np.ndarray:
-    """Holm-adjusted p-values: the smallest chance of any false finding among the sites at which
-    each site still counts as a finding (the step-down Bonferroni method, which holds whatever
-    the dependence between sites). NaN p-values stay NaN and don't count as tests.
+def holm_floor(sites: int, draws: int) -> float:
+    """Lowest attainable adjusted p given the two-sided +1 correction."""
+    return min(1.0, 2.0 * sites / (draws + 1))
 
-    Stricter than a q-value: a q-value bounds the share of false findings among those reported,
-    a Holm-adjusted p-value the chance that any of them is false. A bootstrap p-value is never
-    below 2 / (resamples + 1), so with many sites it takes many resamples for any adjusted value
-    to fall below 0.05.
+
+def holm_pvalues(p: np.ndarray) -> np.ndarray:
+    """Holm step-down adjusted p-values for family-wise error control.
+
+    Compare each value to the chosen family-wise threshold. Missing tests stay NaN.
     """
     out = np.full(len(p), np.nan)
     ok = np.isfinite(p)
@@ -474,6 +475,34 @@ def paired_difference(
     boot = resample_means(diff, _weights(counts))
     lo, hi = _quantiles(boot, ci)
     return diff.mean(axis=1), lo, hi
+
+
+# A few prompts chosen after the fact get an interval from this many on. With three, a resample of one
+# prompt alone is common enough that a 95% interval is only the range of the three values.
+SUBSET_MIN = 5
+
+
+def subset_counts(metas: Sequence[Mapping[str, Any]], statistics: Any) -> np.ndarray | None:
+    """The resamples of some of a run's prompts, given by their meta, under the run's
+    ``statistics`` (a :class:`logogram.spec.Statistics`): over the prompts, or over their clusters.
+    None below :data:`SUBSET_MIN` prompts or clusters, and for a run that resamples two crossed
+    fields, since a subset holds few pairs of their values."""
+    if statistics.cross is not None or len(metas) < SUBSET_MIN:
+        return None
+    if statistics.cluster is None:
+        return resample_counts(len(metas), statistics.bootstrap, statistics.seed)
+    clusters = [str(m.get(statistics.cluster)) for m in metas]
+    if len(set(clusters)) < SUBSET_MIN:
+        return None
+    return cluster_counts(clusters, statistics.bootstrap, statistics.seed)
+
+
+def mean_interval(
+    values: np.ndarray, counts: np.ndarray, ci: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """The percentile interval of each row's mean: ``values`` are [S, n] per-prompt values and
+    ``counts`` the [B, n] resamples."""
+    return _quantiles(resample_means(values, _weights(counts)), ci)
 
 
 def rankdata(values: np.ndarray) -> np.ndarray:

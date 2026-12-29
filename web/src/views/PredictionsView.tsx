@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "../api/client";
 import type { LensRef, PredictionReport, PredictionSettings, TrainedLens } from "../api/types";
 import { Button, Callout, Empty, Field, Input, Segmented, Select, Spinner } from "../components/ui";
-import { font, prepareCanvas, useChromeColors, useElementSize } from "../lib/canvas";
+import { font, inkRing, prepareCanvas, useChromeColors, useElementSize } from "../lib/canvas";
 import { analysisSourceFor, predictionSettingsKey } from "../lib/analysis";
-import { pct, signed, visibleToken } from "../lib/format";
+import { logitAxis, probabilityAxis } from "../lib/ticks";
+import { num, pct, promptLabel, signed, visibleToken } from "../lib/format";
 import { trainedOnText } from "../lib/training";
 import { useActiveRun, useAnalysisContext } from "../lib/hooks";
 import { formFromSpec, useStore } from "../store/app";
+import { sameData } from "../lib/formHistory";
 import s from "./views.module.css";
 import p from "./PredictionsView.module.css";
 
@@ -21,6 +23,7 @@ export function PredictionsView() {
   const context = useAnalysisContext();
   const run = useActiveRun();
   const saved = useStore(st => analysisSourceFor(st) === "run" ? st.runDetails[st.activeRunId ?? ""]?.spec.predictions : st.form.predictions);
+  const form = useStore(st => st.form);
   const savedReport = useStore(st => analysisSourceFor(st) === "run" ? st.runDetails[st.activeRunId ?? ""]?.predictions : null);
   const [which, setWhich] = useState<"clean" | "corrupt">(saved?.which ?? "clean");
   const [positionMode, setPositionMode] = useState<"last" | "index">(saved?.position.kind ?? "last");
@@ -57,16 +60,22 @@ export function PredictionsView() {
     if (!dataset || !ready) return;
     const seq = ++request.current;
     setLoading(true); setError(null); setResponse(null);
-    // Keep the exact context with the optional diagnostic when saving the next experiment spec.
-    const st = useStore.getState();
-    const fromRun = analysisSourceFor(st) === "run" && !!run.detail;
-    const source = fromRun && run.detail ? formFromSpec(run.detail.spec) : st.form;
-    st.replaceForm({ ...source, predictions: settings }, fromRun ? {} : { notice: "Prediction diagnostic added to the experiment form" });
     try {
       const report = await api.predictions({ dataset, index, settings, ...context.options });
       if (seq === request.current) setResponse({ key: requestKey, report });
     } catch (e) { if (seq === request.current) setError((e as Error).message); }
     finally { if (seq === request.current) setLoading(false); }
+  };
+  // Only when asked: measuring leaves the experiment being set up as it is. With a run open, what is
+  // read here has that run's settings, so the diagnostic goes with them: into a copy of the run.
+  const fromRun = useStore(st => analysisSourceFor(st) === "run") && !!run.detail;
+  // The same diagnostic in another experiment's form isn't in a copy of this run.
+  const copy = fromRun && run.detail ? formFromSpec(run.detail.spec) : null;
+  const added = !!form.predictions && predictionSettingsKey(form.predictions) === settingsKey
+    && (!copy || sameData({ ...copy, predictions: null }, { ...form, predictions: null }));
+  const addToExperiment = () => {
+    const st = useStore.getState();
+    st.replaceForm({ ...(copy ?? st.form), predictions: settings }, fromRun ? {} : { notice: "Prediction diagnostic added to the experiment form" });
   };
   const selectLayer = (layer: number) => useStore.getState().select({ layer, part: "resid", kind: "resid_post", positionKey: String(data?.position ?? -1) });
 
@@ -89,7 +98,10 @@ export function PredictionsView() {
       {token !== null && <Button onClick={() => { setPositionMode("index"); setPositionText(String(token)); }}>Use selected token {token}</Button>}
       <Button variant="primary" disabled={!ready || loading} onClick={() => void measure()}>{loading ? "Measuring…" : "Measure predictions"}</Button>
     </div>
-    <p className={s.small}>Prompt {index} · method, prompt index, position, variant, and top-token count are included in the experiment form when measured. Save the spec in Experiment to reproduce this diagnostic with a run.</p>
+    <div className={p.keep}>
+      <p className={s.small}>{promptLabel(index, context.n)} · Measuring changes nothing in the experiment you are setting up. To save these predictions with a run, {fromRun ? "set up a copy of the open run with this diagnostic in it" : "add the diagnostic to the experiment"}.</p>
+      <Button size="small" disabled={!valid || added} onClick={addToExperiment}>{added ? "In the experiment" : fromRun ? "Add this diagnostic to a copy of the run" : "Add this diagnostic to the experiment"}</Button>
+    </div>
     {savedReport && data !== savedReport && <Button onClick={() => {
       const settings = savedReport.settings; setMethod(settings.method); setLens(settings.lens ?? null); setWhich(settings.which); setPositionMode(settings.position.kind); if (settings.position.kind === "index") setPositionText(String(settings.position.index)); setTopK(settings.top_k); useStore.getState().setPromptIndex(settings.prompt_index);
     }}>Open saved diagnostic · prompt {savedReport.index}</Button>}
@@ -98,7 +110,8 @@ export function PredictionsView() {
     {!data && (model.state !== "ready" ? <Empty title="Load the model to inspect its layer predictions" action={<Button onClick={() => useStore.setState({ modelDialogOpen: true })}>Load a model</Button>}>This view computes a diagnostic using the model’s actual weights.</Empty> : !supported ? <Callout>Per-layer predictions need the model’s final normalization and unembedding to reproduce its output. For the loaded model they didn’t when it loaded, so this diagnostic would misdescribe it.</Callout> : !dataset ? <Empty title="Choose prompts first" action={<Button onClick={() => useStore.getState().setView("prompts")}>Set up prompts</Button>}>The diagnostic uses one prompt from the selected dataset.</Empty> : null)}
     {loading && <Spinner label="Projecting each layer’s residual output…" />}
     {data && <>
-      <div className={p.reportHeading}><div><h2>Prompt {data.index} · token {data.position} <span>{visibleToken(data.tokens[data.position])}</span></h2><p className={s.small}>{data.settings.which} input · batch members {data.batch_members.join(", ")} · {data.layers.length} layers{data.lens ? ` · tuned lens ${data.lens.name} (${data.lens.sha256.slice(0, 12)}), translators for layers ${data.lens.layers.join(", ")}` : " · logit lens"}</p></div><Button disabled={selectedLayer === undefined} onClick={() => { if (selectedLayer !== undefined) selectLayer(selectedLayer); useStore.setState({ exploreMode: "layer" }); useStore.getState().setView("explore"); }}>Open selected layer</Button></div>
+      <div className={p.reportHeading}><div><h2>Prompt {data.index} · token {data.position} <span>{visibleToken(data.tokens[data.position])}</span></h2><p className={s.small}>{data.settings.which} input · {data.layers.length} layers{data.lens ? ` · tuned lens ${data.lens.name} (${data.lens.sha256.slice(0, 12)}), translators for layers ${data.lens.layers.join(", ")}` : " · logit lens"}</p>
+        <details className={p.batch}><summary title={`Prompts ${data.batch_members.join(", ")}`}>batch of {data.batch_members.length}</summary>The prompts measured together: {data.batch_members.join(", ")}. Another batch can change the last digits.</details></div><Button disabled={selectedLayer === undefined} onClick={() => { if (selectedLayer !== undefined) selectLayer(selectedLayer); useStore.setState({ exploreMode: "layer" }); useStore.getState().setView("explore"); }}>Open selected layer</Button></div>
       {data.position !== data.tokens.length - 1 && <Callout>The answer and distractor below are the dataset’s reference tokens. At this earlier position, they are not necessarily the expected next token.</Callout>}
       {data.answer_reading === "set" && <p className={s.small}>The answer and distractor are sets of tokens: each layer’s probability is summed over a set’s members.</p>}
       {data.answer_reading === "first_token" && <Callout>The answer or distractor is several tokens. The lens predicts one token, so it reads the probability of each one’s first token only.</Callout>}
@@ -109,37 +122,63 @@ export function PredictionsView() {
   </div>;
 }
 
+type Traced = "logit_diff" | "probability";
+
+/** The answer against the distractor, layer by layer: how far ahead it is in logits, or each one's
+ * probability. A probability stays near zero until a layer singles its token out, where the logit
+ * difference already moves. */
 function PredictionTrace({ data, selectedLayer }: { data: PredictionReport; selectedLayer?: number }) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const { width } = useElementSize(host);
   const colors = useChromeColors();
-  const max = Math.min(1, Math.max(.01, Math.ceil(Math.max(...data.layers.flatMap(l => [l.answer_prob, l.distractor_prob])) * 100) / 100));
+  const [traced, setTraced] = useState<Traced>("logit_diff");
+  const difference = traced === "logit_diff";
+  const plot = useMemo(() => {
+    if (difference) {
+      const { min, max, ticks, digits } = logitAxis(data.layers.map((l) => l.logit_diff));
+      return { min, max, ticks: ticks.map((value) => ({ value, text: value === 0 ? "0" : num(value, digits) })), lines: [{ values: data.layers.map((l) => l.logit_diff), second: false }] };
+    }
+    const { max, ticks, digits } = probabilityAxis(Math.max(...data.layers.flatMap(l => [l.answer_prob, l.distractor_prob])));
+    return { min: 0, max, ticks: ticks.map((value) => ({ value, text: pct(value, digits) })), lines: [
+      { values: data.layers.map((l) => l.distractor_prob), second: true },
+      { values: data.layers.map((l) => l.answer_prob), second: false },
+    ] };
+  }, [data, difference]);
   useEffect(() => {
     if (!canvas.current || width < 1) return;
     const height = 215, left = 52, right = 20, top = 16, bottom = 30;
     const ctx = prepareCanvas(canvas.current, width, height);
     if (!ctx) return;
     const x = (i: number) => left + i / Math.max(1, data.layers.length - 1) * (width - left - right);
-    const y = (v: number) => top + (1 - v / max) * (height - top - bottom);
-    ctx.font = font(colors, 11, 450); ctx.textAlign = "right"; ctx.textBaseline = "middle";
-    for (let i = 0; i <= 4; i++) {
-      const value = max * i / 4;
-      ctx.fillStyle = colors.muted; ctx.fillText(pct(value, max <= .04 ? 2 : 1), left - 10, y(value));
-      ctx.strokeStyle = colors.lineSoft; ctx.beginPath(); ctx.moveTo(left, y(value)); ctx.lineTo(width - right, y(value)); ctx.stroke();
+    const y = (v: number) => top + (plot.max - v) / (plot.max - plot.min) * (height - top - bottom);
+    ctx.font = font(colors, 11, 450); ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.lineWidth = 1;
+    for (const { value, text } of plot.ticks) {
+      ctx.fillStyle = colors.muted; ctx.fillText(text, left - 10, y(value));
+      ctx.strokeStyle = difference && value === 0 ? colors.muted : colors.lineSoft;
+      ctx.beginPath(); ctx.moveTo(left, y(value)); ctx.lineTo(width - right, y(value)); ctx.stroke();
     }
-    if (selectedLayer !== undefined && selectedLayer < data.layers.length) { ctx.strokeStyle = colors.muted; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(x(selectedLayer), top); ctx.lineTo(x(selectedLayer), height - bottom); ctx.stroke(); ctx.setLineDash([]); }
-    for (const field of ["answer_prob", "distractor_prob"] as const) {
-      ctx.strokeStyle = field === "answer_prob" ? colors.text : colors.muted;
-      ctx.lineWidth = 2; ctx.setLineDash(field === "answer_prob" ? [] : [5, 4]); ctx.beginPath();
-      data.layers.forEach((layer, i) => i === 0 ? ctx.moveTo(x(i), y(layer[field])) : ctx.lineTo(x(i), y(layer[field]))); ctx.stroke(); ctx.setLineDash([]);
-      data.layers.forEach((layer, i) => { ctx.fillStyle = colors.surface; ctx.beginPath(); ctx.arc(x(i), y(layer[field]), 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
+    for (const { values, second } of plot.lines) {
+      ctx.strokeStyle = second ? colors.muted : colors.text;
+      ctx.lineWidth = 2; ctx.setLineDash(second ? [5, 4] : []); ctx.beginPath();
+      values.forEach((v, i) => i === 0 ? ctx.moveTo(x(i), y(v)) : ctx.lineTo(x(i), y(v))); ctx.stroke(); ctx.setLineDash([]);
+      values.forEach((v, i) => { ctx.fillStyle = colors.surface; ctx.beginPath(); ctx.arc(x(i), y(v), 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
+      if (selectedLayer !== undefined && selectedLayer < values.length && !second) inkRing(ctx, x(selectedLayer) - 4, y(values[selectedLayer]) - 4, 8, 8, colors.signal, colors.surface);
     }
     ctx.font = font(colors, 11, 450); ctx.fillStyle = colors.muted; ctx.textAlign = "center";
     const every = Math.max(1, Math.ceil(data.layers.length / Math.max(2, Math.floor(width / 55))));
     data.layers.forEach((layer, i) => { if (i % every === 0 || i === data.layers.length - 1) ctx.fillText(`L${layer.layer}`, x(i), height - 10); });
-  }, [width, data, selectedLayer, colors, max]);
-  return <div className={p.trace} ref={host}><div className={p.legend}><span><i />Answer · {visibleToken(data.answer)}</span><span><i className={p.dashed} />Distractor · {visibleToken(data.distractor)}</span><span className={s.faint}>Projected probability · 0–{pct(max, max <= .04 ? 2 : 0)}</span></div><canvas ref={canvas} role="img" aria-label="Projected answer and distractor probability by layer. Exact values and layer selection are in the table below." /></div>;
+  }, [width, data, selectedLayer, colors, plot, difference]);
+  const [answer, distractor] = [visibleToken(data.answer), visibleToken(data.distractor)];
+  return <div className={p.trace} ref={host}>
+    <div className={p.traceControls}>
+      <Segmented label="What the chart shows" value={traced} onChange={setTraced} options={[{ value: "logit_diff", label: "Logit difference" }, { value: "probability", label: "Probability" }]} />
+      <div className={p.legend}>{difference
+        ? <span>{answer} − {distractor}, in logits. Above zero the layer has {answer} ahead of {distractor}.</span>
+        : <><span><i />Answer · {answer}</span><span><i className={p.dashed} />Distractor · {distractor}</span></>}</div>
+    </div>
+    <canvas ref={canvas} role="img" aria-label={`${difference ? "Logit difference between answer and distractor" : "Projected answer and distractor probability"} by layer. Exact values and layer selection are in the table below.`} />
+  </div>;
 }
 
 /** The tuned lenses trained in the project, each saying whether it reads the loaded model; read

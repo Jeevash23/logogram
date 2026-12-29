@@ -40,10 +40,14 @@ export function positionText(p: PositionSpec): string {
 }
 
 /** A gate in a few words, such as "the answer preferred on at least 90% of the clean prompts". */
-export function gateText(gate: { min_correct: number | null; min_gap: number | null }): string {
+export function gateText(gate: { min_correct: number | null; min_gap: number | null; gap_direction?: "absolute" | "clean_higher" | "corrupt_higher" }): string {
   const parts: string[] = [];
   if (gate.min_correct !== null) parts.push(`the answer preferred on at least ${Math.round(gate.min_correct * 100)}% of the clean prompts`);
-  if (gate.min_gap !== null) parts.push(`a mean clean–corrupt gap of at least ${gate.min_gap}`);
+  if (gate.min_gap !== null) {
+    const label = gate.gap_direction === "clean_higher" ? "a mean clean minus corrupt gap" :
+      gate.gap_direction === "corrupt_higher" ? "a mean corrupt minus clean gap" : "an absolute mean clean–corrupt gap";
+    parts.push(`${label} of at least ${gate.min_gap}`);
+  }
   return parts.join(" and ");
 }
 
@@ -618,7 +622,9 @@ export function workloadText(spec: Spec, rows: number): string {
         ? `That is two forward passes, then ${count(steps)} forward and backward passes, for each of the ${count(n)} prompts, for every edge at once.`
         : `That is three forward passes and one backward pass for each of the ${count(n)} prompts, for every edge at once.`;
     if (!e.curve) return estimate;
-    return `${estimate} The faithfulness curve then patches the strongest edges for real, beside edges chosen at random.`;
+    const selection = e.curve.frozen ? "frozen" : "strongest";
+    const which = e.curve.patch === "rest" ? "every edge except the" : "the";
+    return `${estimate} The faithfulness curve then patches ${which} ${selection} edges for real, beside edges chosen at random.`;
   }
   if (e.kind === "steering") {
     const steered = `That is ${count(rows)} steered forward passes on the held-out prompts.`;

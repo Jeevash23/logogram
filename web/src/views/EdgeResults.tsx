@@ -79,14 +79,15 @@ export function EdgeResults({
   );
   const [drawn, setDrawn] = useState<(typeof DRAWN)[number]>(50);
   // An ACDC run draws its circuit: the edges it kept.
-  const circuit = useMemo(() => (acdc ? new Set(acdc.kept) : null), [acdc]);
+  const frozen = edges?.curve?.frozen_indices;
+  const circuit = useMemo(() => (acdc ? new Set(acdc.kept) : frozen ? new Set(frozen) : null), [acdc, frozen]);
   const pool = useMemo(() => (circuit ? ranked.filter((e) => circuit.has(e.index)) : ranked), [ranked, circuit]);
   // The drawing shows the strongest, and the selected edge wherever it ranks.
   const shown = useMemo(() => {
     const top = pool.slice(0, drawn);
     const selected = ranked.find((e) => e.index === selectedIndex);
-    return selected && !top.includes(selected) ? [...top, selected] : top;
-  }, [pool, ranked, drawn, selectedIndex]);
+    return selected && (!frozen || pool.includes(selected)) && !top.includes(selected) ? [...top, selected] : top;
+  }, [pool, ranked, drawn, selectedIndex, frozen]);
   const bound = useMemo(() => niceBound(shown.map((e) => e.effect.mean), SCALE_FLOOR.effect), [shown]);
   const color = useMemo(() => divergingScale(bound, theme), [bound, theme]);
   const verification = useVerification(runId, finished && !!edges);
@@ -95,15 +96,24 @@ export function EdgeResults({
   if (ranked.length === 0) return null;
   return (
     <div className={x.results}>
+      {frozen && edges?.curve && <section className={x.overview} aria-label="Frozen circuit check">
+        <h2 className={s.panelTitle}>Frozen circuit check</h2>
+        {edges.curve.strongest.map((p, i) => <p key={p.k} className={x.overviewText}>
+          {plural(p.k, "edge")} · Faithfulness <strong>{num(p.faithfulness.mean, 3)}</strong> ({ciLevel}% CI {ci(p.faithfulness.lo, p.faithfulness.hi, 3)}) ·
+          Random mean {num(edges.curve?.random[i]?.faithfulness.mean, 3)}
+        </p>)}
+        <p className={s.small}>The joint score comes from an intervention. Individual edge colors show gradient estimates on this sample.</p>
+        <details className={x.more}><summary>Frozen edges in discovery order</summary>{frozen.map(i => <p key={i}>{results[i]?.label ?? i}</p>)}</details>
+      </section>}
       {edges && <EdgeOverview edges={edges} listed={ranked.length} />}
       {acdc && <AcdcOverview acdc={acdc} listed={ranked.length} ciLevel={ciLevel} receiver={receiver} source={source} />}
       <section className={x.figure} aria-labelledby={`${runId}-graph`}>
         <div className={x.figureHead}>
           <h2 id={`${runId}-graph`} className={s.panelTitle}>
-            {acdc ? "The circuit, layers left to right" : "The strongest edges, layers left to right"}
+            {frozen ? "Frozen circuit, layers left to right" : acdc ? "The circuit, layers left to right" : "The strongest edges, layers left to right"}
           </h2>
           {/* A circuit no larger than the fewest drawn is drawn whole. */}
-          {!(acdc && pool.length <= DRAWN[0]) && (
+          {!(circuit && pool.length <= DRAWN[0]) && (
             <Segmented
               label="Edges drawn"
               value={String(drawn)}
@@ -121,6 +131,7 @@ export function EdgeResults({
         )}
         <EdgeGraph
           edges={shown}
+          frozen={!!frozen}
           nLayers={nLayers}
           nHeads={nHeads}
           group={nKvHeads > 0 && nHeads % nKvHeads === 0 ? nHeads / nKvHeads : 1}
@@ -149,6 +160,7 @@ export function EdgeResults({
         ranked={ranked}
         measured={measured}
         circuit={circuit}
+        frozen={!!frozen}
         effectLabel={effectLabel}
         ciLevel={ciLevel}
         selectedIndex={selectedIndex}
@@ -185,7 +197,7 @@ function AcdcOverview({
         {source} run (0) to the {receiver} run with every edge (1) that it keeps. Each edge&rsquo;s value is the change its removal
         made when it was tested.{" "}
         {listed < acdc.n_edges
-          ? `The circuit's edges and the strongest removed, ${count(listed)} in all, are listed here; Export has every edge as a CSV, with whether it was kept.`
+          ? `The circuit's edges and the strongest removed, ${count(listed)} in all, are listed here. More → Export every edge (CSV) has them all, with whether each was kept.`
           : "Every edge is listed here."}
       </p>
       <details className={x.more}>
@@ -210,7 +222,7 @@ function EdgeOverview({ edges, listed }: { edges: EdgeRun; listed: number }) {
         {count(edges.n_edges)} edges estimated, from {count(edges.n_senders)} senders into {count(edges.n_receivers)} inputs
         {edges.method === "integrated_gradients" ? `, with integrated gradients over ${edges.steps} steps` : ", from one gradient each"}.{" "}
         {listed < edges.n_edges
-          ? `The strongest ${count(listed)} are listed here; Export has every edge as a CSV, and edges.parquet in the run's folder holds them all.`
+          ? `${edges.curve?.frozen_indices ? "The frozen set and other high-ranked edges" : "The strongest edges"} are listed here (${count(listed)} total). More → Export every edge (CSV) has them all, and so does edges.parquet in the run's folder.`
           : "Every edge is listed here."}
       </p>
       <details className={x.more}>
@@ -283,6 +295,7 @@ function useVerification(runId: string, enabled: boolean): EdgeVerification | nu
  */
 function EdgeGraph({
   edges,
+  frozen,
   nLayers,
   nHeads,
   group,
@@ -293,6 +306,7 @@ function EdgeGraph({
   ciLevel,
 }: {
   edges: SiteResult[];
+  frozen: boolean;
   nLayers: number;
   nHeads: number;
   /** Query heads a key/value head (1 without grouped-query attention). */
@@ -469,7 +483,7 @@ function EdgeGraph({
             tabIndex={0}
             role="group"
             aria-roledescription="interactive graph"
-            aria-label={`The ${plural(edges.length, "strongest edge", "strongest edges")}, layers left to right`}
+            aria-label={`The ${frozen ? plural(edges.length, "frozen edge", "frozen edges") : plural(edges.length, "strongest edge", "strongest edges")}, layers left to right`}
             aria-describedby={helpId}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
@@ -521,6 +535,7 @@ function CurveChart({ curve, nEdges, ciLevel, receiver, source }: { curve: Curve
   const host = useRef<HTMLDivElement>(null);
   const { width } = useElementSize(host);
   const titleId = useId();
+  const selectionName = curve.frozen_indices ? "frozen" : "strongest";
   const points = curve.strongest.map((p, i) => ({ k: p.k, strong: p.faithfulness, random: curve.random[i]?.faithfulness ?? null }));
   if (points.length === 0) {
     return (
@@ -578,7 +593,7 @@ function CurveChart({ curve, nEdges, ciLevel, receiver, source }: { curve: Curve
         Faithfulness against the number of edges
       </figcaption>
       {width > 0 && (
-        <svg width={W} height={H} role="img" aria-label={`Faithfulness of the strongest edges and of edges chosen at random, with ${ciLevel}% intervals. ${description}.`}>
+        <svg width={W} height={H} role="img" aria-label={`Faithfulness of the ${selectionName} edges and of edges chosen at random, with ${ciLevel}% intervals. ${description}.`}>
           <line className={x.axis} x1={L} x2={W - R} y1={H - B} y2={H - B} />
           {[0, 1].map((v) => (
             <line key={v} className={x.reference} x1={L} x2={W - R} y1={yAt(v)} y2={yAt(v)} />
@@ -615,9 +630,9 @@ function CurveChart({ curve, nEdges, ciLevel, receiver, source }: { curve: Curve
                 cy={yAt(p.strong.mean)}
                 r={3.5}
                 tabIndex={0}
-                aria-label={`The ${plural(p.k, "strongest edge", "strongest edges")}: faithfulness ${num(p.strong.mean, 2)}, ${ci(p.strong.lo, p.strong.hi)}; edges chosen at random: ${num(p.random?.mean, 2)}`}
+                aria-label={`The ${plural(p.k, selectionName + " edge", selectionName + " edges")}: faithfulness ${num(p.strong.mean, 2)}, ${ci(p.strong.lo, p.strong.hi)}; edges chosen at random: ${num(p.random?.mean, 2)}`}
               >
-                <title>{`${count(p.k)} strongest: ${num(p.strong.mean, 3)} (${ci(p.strong.lo, p.strong.hi, 3)}); random ${num(p.random?.mean, 3)} (${ci(p.random?.lo, p.random?.hi, 3)})`}</title>
+                <title>{`${count(p.k)} ${selectionName}: ${num(p.strong.mean, 3)} (${ci(p.strong.lo, p.strong.hi, 3)}); random ${num(p.random?.mean, 3)} (${ci(p.random?.lo, p.random?.hi, 3)})`}</title>
               </circle>
             ) : null,
           )}
@@ -625,7 +640,7 @@ function CurveChart({ curve, nEdges, ciLevel, receiver, source }: { curve: Curve
       )}
       <div className={x.key} aria-hidden="true">
         <span>
-          <i className={x.keyStrong} /> The strongest edges
+          <i className={x.keyStrong} /> The {selectionName} edges
         </span>
         <span>
           <i className={x.keyRandom} /> Edges chosen at random ({plural(curve.draws, "draw")}, seed {curve.seed})
@@ -736,6 +751,7 @@ function EdgeList({
   ranked,
   measured,
   circuit = null,
+  frozen,
   effectLabel,
   ciLevel,
   selectedIndex,
@@ -746,6 +762,7 @@ function EdgeList({
   measured: Map<number, EdgeVerification["rows"][number]>;
   /** An ACDC run's circuit: whether each edge was kept. */
   circuit?: Set<number> | null;
+  frozen: boolean;
   effectLabel: string;
   ciLevel: number;
   selectedIndex: number | null;
@@ -812,7 +829,7 @@ function EdgeList({
                     </span>
                   </td>
                   <td className={s.num}>{site.q !== null && site.q !== undefined ? qText(site.q) : "—"}</td>
-                  {circuit && <td>{circuit.has(site.index) ? "kept" : "removed"}</td>}
+                  {circuit && <td>{frozen ? (circuit.has(site.index) ? "frozen" : "outside") : (circuit.has(site.index) ? "kept" : "removed")}</td>}
                   {measured.size > 0 && <td className={s.num}>{m ? signed(m.measured.mean, 3) : ""}</td>}
                 </tr>
               );
@@ -822,7 +839,7 @@ function EdgeList({
       </div>
       <div className={x.listFooter}>
         <span className={s.small}>
-          {count(rows.length)} of {count(ranked.length)} listed{ranked.length < total ? `, the strongest of ${count(total)} edges` : ""}.
+          {count(rows.length)} of {count(ranked.length)} listed{ranked.length < total ? `, from ${count(total)} edges` : ""}.
         </span>
         {shown < ranked.length && (
           <Button size="small" variant="ghost" onClick={() => setShown(shown + LIST_STEP)}>

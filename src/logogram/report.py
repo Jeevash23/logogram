@@ -35,6 +35,7 @@ from logogram.spec import (
     SavedDirection,
     ScaleBaseline,
     SiteSetsScope,
+    SitesScope,
     Spec,
     Steering,
     SubspacePatching,
@@ -219,6 +220,12 @@ def _edge_method(spec: Spec, e: EdgeAttribution, summary: dict[str, Any] | None)
     )
     if e.curve is not None:
         c = e.curve
+        ranking = "frozen" if c.frozen else "strongest"
+        sample = (
+            "the edge list was fixed before this evaluation."
+            if c.frozen
+            else "the edges were chosen and measured on the same prompts."
+        )
         patched = (
             "the chosen edges carried the source prompt's values and every other edge the "
             "receiver run's own"
@@ -229,12 +236,11 @@ def _edge_method(spec: Spec, e: EdgeAttribution, summary: dict[str, Any] | None)
         text += (
             f" A faithfulness curve then patched edges for real: for each k of "
             f"{', '.join(f'{k:,}' for k in c.counts)}, the receiver prompt ran once with the k "
-            f"strongest edges chosen, where {patched}; each patched edge added its sender's "
+            f"{ranking} edges chosen, where {patched}; each patched edge added its sender's "
             "difference (source − this pass) into its receiver's own input only. Faithfulness is "
             "the share of the gap from no edge chosen to every edge chosen that the chosen edges "
             f"close. The control chose k edges at random ({c.control.draws} draw"
-            f"{'s' if c.control.draws != 1 else ''}, seed {c.control.seed}); the edges were "
-            "chosen and measured on the same prompts."
+            f"{'s' if c.control.draws != 1 else ''}, seed {c.control.seed}); {sample}"
         )
         curve = edges.get("curve") or {}
         difference = curve.get("source_difference")
@@ -479,6 +485,12 @@ def methods_text(
     )
     pinned = f" (SHA-256 {d.sha256})" if d.sha256 else " (not pinned by a checksum)"
     first = f", the first {d.limit} of the file" if d.limit else ""
+    if isinstance(spec.scope, SitesScope) and spec.scope.report_on is not None:
+        rows = spec.scope.report_on
+        shown = ", ".join(map(str, rows[:20]))
+        if len(rows) > 20:
+            shown += ", … (full order in scope.report_on)"
+        first = f", restricted to {len(rows)} reporting rows (zero-based indices {shown})"
     normalized = (
         "Effects were normalized by the mean clean–corrupt gap over the dataset"
         if spec.normalization == "dataset_gap"
@@ -498,14 +510,29 @@ def methods_text(
         else f"The metric, for each prompt, was {describe_metric(spec.metric)}. "
         f"{normalized}{f': {formula}' if formula else ''}."
     )
+    backend = manifest.get("model") or {}
+    description = f"The model was {model}, run in {m.dtype} on {device}, {weights}."
+    if backend.get("pipeline"):
+        stages = ", ".join(f"layers {lo}–{hi - 1} on {dev}" for lo, hi, dev in backend["pipeline"])
+        compute = backend.get("compute_dtype") or m.dtype
+        description = f"The model was {model}, {weights}. The pipeline used {stages}, with {compute} computation and {m.dtype} logits."
+        if compute == "float64":
+            description += " Rotary tables and attention softmax used float32 on CPU."
+        if spec.execution.microbatch_size is not None:
+            description += (
+                f" Workers overlapped slices of up to {spec.execution.microbatch_size} rows."
+            )
     paragraphs = [
         f"{describe_experiment(spec)}.",
-        f"The model was {model}, run in {m.dtype} on {device}, {weights}.",
+        description,
         f"{pairs} read from {source}{pinned}{first}, and {_tokenized(spec, summary)}.",
         metric,
         f"Prompts ran in batches of {spec.execution.batch_size}. {_statistics(spec, summary)}",
         _method(spec, summary),
     ]
+    parent = manifest.get("derived_from") or {}
+    if parent.get("kind") == "verification" and parent.get("change"):
+        paragraphs.append(f"Verification of run {parent['run']}. {parent['change']}")
     if spec.gate is not None:
         paragraphs.append(
             "The spec set a gate, checked on the baseline before anything was intervened on: "
@@ -904,7 +931,7 @@ def edge_graph_svg(
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
         f'viewBox="0 0 {width} {height}" font-family="system-ui, sans-serif" font-size="10" '
-        f'role="img" aria-label="The {len(strongest)} strongest edges, layers left to right">'
+        f'role="img" aria-label="The {len(strongest)} {"selected" if only is not None else "strongest"} edges, layers left to right">'
     ]
     # An SVG paints in order: the weakest first, so the strongest are on top where edges cross.
     for s in reversed(strongest):
@@ -1085,6 +1112,14 @@ def _edges_html(summary: dict[str, Any], ci_level: int, verification: dict[str, 
     )
     curve = edges.get("curve")
     if curve:
+        frozen = curve.get("frozen_indices")
+        if frozen:
+            out = (
+                "<section><h2>Frozen circuit, layers left to right</h2><figure>"
+                f"{edge_graph_svg(summary, only=frozen, top=len(frozen))}"
+                f"<figcaption>{len(frozen)} frozen edges. Colors show estimates on this sample. "
+                "The joint intervention is measured separately below.</figcaption></figure></section>"
+            )
         rows = "".join(
             f"<tr><td class='num'>{p['k']:,}</td>"
             f"<td class='num'>{_fmt(p['faithfulness']['mean'])}</td>"
@@ -1101,11 +1136,11 @@ def _edges_html(summary: dict[str, Any], ci_level: int, verification: dict[str, 
             else "every edge but the chosen ones carries the source prompt's values"
         )
         out += (
-            f"<section><h2>How much of the behavior the strongest edges carry</h2><figure>"
-            f"{curve_svg(curve, n_edges)}<figcaption>Faithfulness of the k strongest edges (ink) "
+            f"<section><h2>How much of the behavior the {'frozen' if curve.get('frozen_indices') else 'strongest'} edges carry</h2><figure>"
+            f"{curve_svg(curve, n_edges)}<figcaption>Faithfulness of the k {'frozen' if curve.get('frozen_indices') else 'strongest'} edges (ink) "
             f"and of k edges chosen at random (dashed), with {ci_level}% intervals: {patched}. 0 "
             "is no edge chosen, 1 every edge.</figcaption></figure>"
-            "<table><thead><tr><th class='num'>Edges</th><th class='num'>Strongest</th>"
+            f"<table><thead><tr><th class='num'>Edges</th><th class='num'>{'Frozen' if frozen else 'Strongest'}</th>"
             f"<th class='num'>{ci_level}% interval</th><th class='num'>Random</th>"
             f"<th class='num'>{ci_level}% interval</th></tr></thead><tbody>{rows}</tbody></table>"
             "</section>"

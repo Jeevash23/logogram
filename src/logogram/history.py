@@ -28,6 +28,7 @@ from pydantic import ValidationError
 from logogram.fileio import read_limited, remove_file, write_text_atomic
 from logogram.project import Project, ProjectError, _mtime_iso
 from logogram.schema import Manifest, RunAnnotations, RunListing
+from logogram.spec import NewerSpecError
 
 ANNOTATIONS = "annotations.json"
 # Logogram writes a few hundred bytes: a file far larger than that isn't an annotations file.
@@ -253,6 +254,8 @@ def damaged_listing(project: Project, run_id: str, folder: Path, exc: BaseExcept
             "Its spec.json is missing, so Logogram can't tell what it ran. Restore the file from a "
             "backup or version control, or delete the run."
         )
+    elif isinstance(exc, NewerSpecError):
+        problem = str(exc)  # nothing is wrong with the run
     else:
         problem = (
             f"Its spec.json can't be read: {reason(exc)} Restore the file from a backup or "

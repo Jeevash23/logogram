@@ -115,3 +115,44 @@
   font-size: var(--text-xs);
   color: var(--muted);
 }
+
+/* The axis under the rows, in the rows' own columns: ticks, then what they measure. */
+.axis {
+  display: grid;
+  grid-template-columns: minmax(64px, var(--label-width, 110px)) 1fr 48px;
+  gap: 10px;
+  padding: 0 6px;
+  font-size: var(--text-2xs);
+  color: var(--faint);
+}
+
+.ticks {
+  position: relative;
+  height: 36px;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.tick {
+  position: absolute;
+  top: 0;
+  padding-top: 5px;
+  transform: translateX(-50%);
+  font-variant-numeric: tabular-nums;
+}
+
+.tick::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 4px;
+  border-left: 1px solid var(--faint);
+}
+
+.measure {
+  position: absolute;
+  inset: 20px 0 auto;
+  text-align: center;
+  white-space: nowrap;
+}

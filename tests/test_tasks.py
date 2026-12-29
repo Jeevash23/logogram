@@ -30,6 +30,7 @@ from logogram.tasks import (
     TASKS,
     TaskError,
     check_options,
+    generate_fresh,
     generate_task,
 )
 
@@ -616,3 +617,27 @@ def test_greater_than_keeps_years_of_other_lengths_with_the_full_vocabulary():
             assert (r.clean[a:b], r.corrupt[c:d]) == (
                 (f"{r.meta['yy']:02d}", "01") if label == "YY" else (r.clean[a:b],) * 2
             )
+
+
+def _texts(records: Iterable[Any]) -> set[str]:
+    return {text for r in records for text in (r.clean, r.corrupt)}
+
+
+@pytest.mark.parametrize("task", ALL_TASKS)
+def test_fresh_prompts_repeat_no_text_of_the_first_set(task: str) -> None:
+    first = generate_task(task, 32, 1)
+    # The first set was made with the seed asked for, so that seed gives nothing new.
+    fresh = generate_fresh(task, 32, 1, known=_texts(first))
+    assert fresh.seed > 1
+    assert len(fresh.records) >= 16 and len(fresh.records) + fresh.left_out == 32
+    assert not _texts(fresh.records) & _texts(first)
+    assert len({(r.clean, r.corrupt) for r in fresh.records}) == len(fresh.records)
+    again = generate_fresh(task, 32, 1, known=_texts(first))
+    assert to_jsonl(again.records) == to_jsonl(fresh.records)
+
+
+def test_fresh_prompts_say_when_a_task_has_no_more() -> None:
+    options = {"templates": [TASKS["factual_recall"].templates[0].id]}
+    every = [r for seed in range(40) for r in generate_task("factual_recall", 77, seed, options)]
+    with pytest.raises(TaskError, match="Import other prompts"):
+        generate_fresh("factual_recall", 32, 0, options, known=_texts(every))

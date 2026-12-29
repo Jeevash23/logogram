@@ -21,7 +21,8 @@ const TOPS = [5, 10, 20, 50, 0];
 const VALUE_COLUMNS = 8;
 
 const VERDICT_WORDS: Record<SweepSite["verdict"], string> = {
-  holds: "Keeps its sign and size",
+  holds: "Consistent direction",
+  uncertain: "Direction uncertain",
   size: "Changes size",
   sign: "Flips sign",
   unknown: "Too few values",
@@ -152,7 +153,7 @@ export function SweepView() {
         </div>
         <Empty title="No sweeps yet">
           A sweep runs one spec across several values of one choice: seeds, datasets or a model&rsquo;s revisions. Open a finished
-          run&rsquo;s results and choose <strong>Sweep…</strong>, then see here which of its strongest sites keep their sign and size.
+          run&rsquo;s results and choose <strong>More, Sweep…</strong>, then see here which of its strongest sites show consistent direction with overlapping intervals.
         </Empty>
       </div>
     );
@@ -449,11 +450,12 @@ function SelectedCell({
   );
 }
 
-/** Plainly: how many of the sites keep their sign and size, and how many don't, and why. */
+/** Plainly: how many of the sites show consistent direction with overlapping intervals, and how many don't, and why. */
 function Verdicts({ table }: { table: SweepTable }) {
-  const { holds, size, sign, unknown } = table.counts;
+  const { holds, size, sign, uncertain, unknown } = table.counts;
   const parts = [
-    `${count(holds)} keep${holds === 1 ? "s" : ""} ${holds === 1 ? "its" : "their"} sign and size at every ${table.label} that measured ${holds === 1 ? "it" : "them"}`,
+    `${count(holds)} with consistent direction and overlapping intervals`,
+    uncertain > 0 ? `${count(uncertain)} with uncertain direction` : null,
     size > 0 ? `${count(size)} change${size === 1 ? "s" : ""} size: two of ${size === 1 ? "its" : "their"} intervals exclude each other` : null,
     sign > 0 ? `${count(sign)} flip${sign === 1 ? "s" : ""} sign: ${sign === 1 ? "its interval lies" : "their intervals lie"} above zero at one value and below it at another` : null,
     unknown > 0 ? `${count(unknown)} ${unknown === 1 ? "was" : "were"} measured at too few values to compare` : null,

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+import pyarrow.parquet as pq
 
 from logogram.analysis import answer_text
 from logogram.datasets import DatasetError, file_sha256, load_dataset
@@ -12,6 +13,7 @@ from logogram.project import Project
 from logogram.results import read_site_rows
 from logogram.schema import CONTINUATIONS_FILE, ContinuationsFile
 from logogram.spec import Spec
+from logogram.stats import mean_interval, subset_counts
 
 
 class RunNotReady(ValueError):
@@ -115,6 +117,126 @@ def site_detail(
         "dataset_changed": dataset_changed,
         "dataset_available": records is not None,
     }
+
+
+# A field of the prompts' meta groups them when it has at least two values and at most this many: more
+# would leave groups of a few prompts each.
+GROUPS_MAX = 8
+
+
+def _group_fields(records: list[Any]) -> dict[str, list[str]]:
+    """The meta fields every prompt has that sort the prompts into a few groups, each with its
+    prompts' values as text."""
+    metas = [r.meta or {} for r in records]
+    shared = [k for k in metas[0] if all(k in m for m in metas)] if metas else []
+    out = {}
+    for name in shared:
+        if not all(isinstance(m[name], str | int | float | bool) for m in metas):
+            continue
+        values = [str(m[name]) for m in metas]
+        if 2 <= len(set(values)) <= min(GROUPS_MAX, len(values) - 1):
+            out[name] = values
+    return out
+
+
+def effects_by_prompt(
+    project: Project, run_id: str, *, value: str = "effect", top: int = 12
+) -> dict[str, Any]:
+    """The per-prompt values behind a run's strongest sites, side by side: a row for each of the
+    ``top`` sites with the largest mean ``value`` ("effect", or "delta" for the change in the
+    metric), a column for each prompt, and each prompt's clean minus corrupt score.
+
+    ``fields`` are the fields of the prompts' meta that sort them into a few groups, each with its
+    groups' mean per site. A group's interval resamples its own prompts (its own clusters, for a run
+    that resamples clusters) with the run's settings, and takes the run's normalization as given.
+    A group too small for one has none (see :func:`logogram.stats.subset_counts`).
+    The groups are read after the fact, so they describe the prompts and test nothing."""
+    if value not in ("effect", "delta"):
+        raise ValueError("Per-prompt values are effects or changes in the metric (delta).")
+    folder = project.run_dir(run_id)
+    summary = load_summary(project, run_id)
+    spec = Spec.from_path(project.readable(folder / "spec.json"))
+    measured = [
+        s
+        for s in summary["sites"]
+        if s[value]["mean"] is not None and not (s.get("variant") or {}).get("control")
+    ]
+    sites = sorted(measured, key=lambda s: -abs(s[value]["mean"]))[: max(1, top)]
+    if not sites:
+        raise RunNotReady("This run has no site with a value.")
+
+    indices = [s["index"] for s in sites]
+    table = pq.read_table(
+        project.readable(folder / "results.parquet"), filters=[("site", "in", indices)]
+    )
+    names = table.column_names
+    scored = "metric" if "receiver_metric" in names else "logit_diff"
+    column = {name: table.column(name).to_numpy(zero_copy_only=False) for name in names}
+    prompts = sorted({int(p) for p in column["prompt"]})
+    at = {p: i for i, p in enumerate(prompts)}
+    row = {index: i for i, index in enumerate(indices)}
+    values = np.full((len(sites), len(prompts)), np.nan)
+    gaps = np.full(len(prompts), np.nan)
+    toward = 1.0 if summary["receiver"] == "corrupt" else -1.0
+    # A direct attribution reads one side alone, so its prompts have no gap.
+    gap = (
+        np.nan
+        if summary.get("direct")
+        else toward * (column[f"reference_{scored}"] - column[f"receiver_{scored}"])
+    )
+    gap = np.broadcast_to(gap, len(column["prompt"]))
+    for site, prompt, v, g in zip(
+        column["site"], column["prompt"], column[value], gap, strict=True
+    ):
+        values[row[int(site)], at[int(prompt)]] = v
+        gaps[at[int(prompt)]] = g
+
+    records = run_records(project, spec)
+    if records is not None and prompts[-1] >= len(records):
+        records = None
+    own = [records[p] for p in prompts] if records is not None else []
+    fields = [
+        {"name": name, "values": each, "groups": _groups(spec, own, each, values, gaps)}
+        for name, each in _group_fields(own).items()
+    ]
+    return {
+        "run_id": run_id,
+        "value": value,
+        "sites": sites,
+        "prompts": prompts,
+        "values": [[_f(v) for v in r] for r in values],
+        "gaps": [_f(g) for g in gaps],
+        "fields": fields,
+        "dataset_available": records is not None,
+    }
+
+
+def _groups(
+    spec: Spec, records: list[Any], each: list[str], values: np.ndarray, gaps: np.ndarray
+) -> list[dict[str, Any]]:
+    """One group per value, in the order the values first occur, with its mean at every site."""
+    stats = spec.statistics
+    out = []
+    for name in dict.fromkeys(each):
+        members = [i for i, v in enumerate(each) if v == name]
+        part = values[:, members]
+        lo = hi = np.full(len(part), np.nan)
+        counts = subset_counts([records[i].meta or {} for i in members], stats)
+        if counts is not None:
+            lo, hi = mean_interval(part, counts, stats.ci)
+        means = part.mean(axis=1)
+        out.append(
+            {
+                "name": name,
+                "n": len(members),
+                "gap": _f(gaps[members].mean()),
+                "means": [
+                    {"mean": _f(m), "lo": _f(a), "hi": _f(b)}
+                    for m, a, b in zip(means, lo, hi, strict=True)
+                ],
+            }
+        )
+    return out
 
 
 def _flipped(receiver: Any, patched: Any) -> bool:

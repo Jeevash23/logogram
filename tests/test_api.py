@@ -288,3 +288,37 @@ def test_the_runs_made_from_a_run_reuse_its_model_or_refuse_another(
     swept = lg.sweep(estimate, field="statistics.seed", values=[1, 2])
     assert [r.status for r in swept] == ["finished", "finished"]
     assert all(r.model is tiny_backend for r in swept)
+
+
+def test_fresh_head_confirmation(project, tiny_backend, spec_factory):
+    from logogram.datasets import load_dataset, write_dataset
+    from logogram.ioi import generate_ioi
+
+    write_dataset(project.dataset_file("ioi.jsonl"), generate_ioi(12, seed=0, templates=["went"]))
+    original = lg.run(spec_factory(), project, model=tiny_backend)
+    old = load_dataset(project.datasets_dir / "ioi.jsonl")
+    path = project.dataset_file("new.jsonl")
+    write_dataset(path, old[::-1])
+    with pytest.raises(lg.api.LogogramError, match="reuse discovery"):
+        lg.verify_run(original, top=2, dataset="new.jsonl")
+    write_dataset(path, generate_ioi(10, seed=99, templates=["went"]))
+    with pytest.raises(lg.api.LogogramError, match="template IDs overlap"):
+        lg.verify_run(original, top=2, dataset="new.jsonl", require_new_templates=True)
+    new = generate_ioi(10, seed=99, templates=["got"])
+    write_dataset(path, [row.model_copy(update={"meta": None}) for row in new])
+    with pytest.raises(lg.api.LogogramError, match=r"meta\.template"):
+        lg.verify_run(original, top=2, dataset="new.jsonl", require_new_templates=True)
+    write_dataset(path, new)
+    fresh = lg.verify_run(
+        original, top=2, dataset="new.jsonl", require_new_templates=True, prior_exposure=False
+    )
+    change = fresh.manifest["derived_from"]["change"]
+    assert "0 of 1 confirmation template IDs overlap" in change
+    assert "self-reported) no" in change
+    assert fresh.summary["n_prompts"] == 10
+    assert fresh.spec.dataset.sha256 != original.spec.dataset.sha256
+    assert not lg.compare_runs(original, fresh)["paired"]
+    expected = sorted(original.summary["sites"], key=lambda s: -abs(s["effect"]["mean"]))[:2]
+    assert [(s.layer, s.head) for s in fresh.spec.scope.sites] == [
+        (s["layer"], s["head"]) for s in expected
+    ]

@@ -22,7 +22,7 @@ run                  # in a notebook: the method, the strongest sites and a heat
 run.rename("Name movers").star()   # as the history shows it; the spec never changes
 lg.delete_run(project, old_run)    # its folder and everything in it, for good
 seeds = lg.sweep(run, field="statistics.seed", values=[0, 1, 2, 3])  # one run per value
-seeds.table()        # the strongest sites at every value: do they keep their sign and size?
+seeds.table()        # the strongest sites at every value: how do their intervals compare?
 lg.list_saes(model, "layer 8")    # published SAEs for the model, and what Logogram reads of them
 sae = lg.load_sae(release="gpt2-small-res-jb", sae_id="blocks.8.hook_resid_pre", model=model)
 lg.train_sae(project, "sae.json", model=model)   # an SAE of your own, on a corpus of the project
@@ -49,13 +49,16 @@ Every public name of `import logogram as lg`, from the docstrings in [`src/logog
 |---|---|
 | [`lg.activations`](#lgactivations) | The activations at `sites` and `position`, one row per prompt or text, as NumPy arrays `[rows, width]` in float64 by site (`"resid_post:6"`); nothing is written. |
 | [`lg.add_local_model`](#lgadd_local_model) | Add a model folder on this machine (config.json, the tokenizer's files and safetensors weights) under `name`: its files are hashed (`on_progress(bytes done, bytes in all, file)`), and specs then name it by `name` and that hash, never by its folder. |
+| [`lg.bundle_run`](#lgbundle_run) | Save a new ZIP with numeric measurements. |
 | [`lg.check_robustness`](#lgcheck_robustness) | Rerun with one choice changed (the experiment, or the dtype), as Check robustness does. |
 | [`lg.compare_runs`](#lgcompare_runs) | Compare two finished runs of one project: rank correlation, top-k overlap, conclusions that changed, and paired differences where they measured the same prompts. |
 | [`lg.continue_text`](#lgcontinue_text) | What `model` writes after `text`: `tokens` new tokens (1 to 64), each the most likely one (ties to the lowest token id), as the app's Your text view continues it (`plain`). |
 | [`lg.create_project`](#lgcreate_project) | Create a project folder called after `name` inside `parent`. |
+| [`lg.cross_layer_graph`](#lgcross_layer_graph) | Fit or replay a cross-layer transcoder and return its signed graph. |
 | [`lg.delete_dataset`](#lgdelete_dataset) | Delete the dataset file `name` (such as `ioi.jsonl`) from the project, for good; returns the path it had. |
 | [`lg.delete_project`](#lgdelete_project) | Delete a project's folder (a `Project`, or its folder) and everything in it, for good: its runs, drafts, datasets and queue. |
 | [`lg.delete_run`](#lgdelete_run) | Delete a finished, failed or cancelled run, or a draft (a [`Run`](#lgrun-1) or a run id): its folder and everything in it, for good. |
+| [`lg.distributed_run`](#lgdistributed_run) | Run a patching or ablation experiment on contiguous layer stages. |
 | [`lg.edge_verification`](#lgedge_verification) | An edge attribution run's estimates beside their measurements by path patching (the run [`verify_run()`](#lgverify_run) made from it), edge by edge, ranked both ways, with Spearman's rank correlation of the two and how many have the same sign. |
 | [`lg.export_activations`](#lgexport_activations) | Write the activations [`activations()`](#lgactivations) reads to `activations/NAME.safetensors` in the project (one float32 tensor per site, `[rows, width]`, named `"kind:layer"`) and what they are to `activations/NAME.json`: the model, the sites, the position, the dataset or corpus read and its hash, each row's index, side and class (`mark`: `"side"` or `"meta:FIELD"` for a dataset; a corpus's labels), and how texts were tokenized. |
 | [`lg.feature_writes`](#lgfeature_writes) | The tokens a feature promotes and suppresses directly, as the app's Features view shows them: one unit of the feature's decoder direction, added to the residual stream entering the final normalization at one token of `prompt`, read through that normalization with its scale held at its value there and through the unembedding, skipping every later layer. |
@@ -140,6 +143,16 @@ Add a model folder on this machine (config.json, the tokenizer's files and safet
 weights) under `name`: its files are hashed (`on_progress(bytes done, bytes in all, file)`), and specs then name it by `name` and that hash, never by its folder. Load it with
 `load_model(name)`. See `logogram.local_models` for how the hash is defined.
 
+### lg.bundle_run
+
+```python
+lg.bundle_run(run: Run, output: str | Path, *, include_inputs: bool = False) -> Path
+```
+
+Save a new ZIP with numeric measurements. Including inputs adds the prompt
+snapshot, spec, notes and results as a project. Review it before sharing.
+Weights and external or trained assets must be supplied separately.
+
 ### lg.check_robustness
 
 ```python
@@ -196,6 +209,32 @@ lg.create_project(parent: str | Path, name: str) -> Project
 Create a project folder called after `name` inside `parent`. `project.rename(name)`
 gives a project another name later (its folder keeps its own).
 
+### lg.cross_layer_graph
+
+```python
+lg.cross_layer_graph(
+    experiment: Spec | dict[str, Any],
+    project: Project,
+    *,
+    prompt: int,
+    features: int,
+    active: int,
+    steps: int,
+    seed: int,
+    fit_pairs: int,
+    weights: str | Path | None = None,
+    save_weights: str | Path | None = None,
+    device: str = 'cpu',
+) -> dict[str, Any]
+```
+
+Fit or replay a cross-layer transcoder and return its signed graph.
+The zero-based clean prompt is held out from fitting. The model, prompt
+snapshot and BOS setting come from the spec. Supply a matching checkpoint
+with weights or save a new safetensors file with save_weights. Outputs
+include prompt tokens, decoder errors and a live decoder subtraction.
+Select cpu or an indexed CUDA device for fitting and tracing.
+
 ### lg.delete_dataset
 
 ```python
@@ -227,6 +266,24 @@ Delete a finished, failed or cancelled run, or a draft (a [`Run`](#lgrun-1) or a
 folder and everything in it, for good. Archive a run to keep it out of the way instead. A run
 in progress, or a draft waiting in the queue, can't be deleted. Runs derived from it stay,
 and keep its id in their manifest.
+
+### lg.distributed_run
+
+```python
+lg.distributed_run(
+    experiment: Spec | dict[str, Any],
+    project: Project,
+    *,
+    devices: Sequence[str],
+    microbatch_size: int | None = None,
+) -> Run
+```
+
+Run a patching or ablation experiment on contiguous layer stages.
+Give one CPU, MPS or indexed CUDA device per stage. Each stage runs in its own
+worker process on this machine.
+Set microbatch_size to overlap stages on consecutive slices of each batch.
+Omit it to preserve the saved schedule. The manifest records precision and layout.
 
 ### lg.edge_verification
 
@@ -807,12 +864,36 @@ and the next-token loss recovered. Load it with `load_sae(NAME, project=project,
 ### lg.verify_run
 
 ```python
-lg.verify_run(estimated: Run, top: int = 10, *, model: Any = None) -> Run
+lg.verify_run(
+    estimated: Run,
+    top: int = 10,
+    *,
+    model: Any = None,
+    dataset: str | None = None,
+    require_new_templates: bool = False,
+    prior_exposure: bool | None = None,
+    circuit: bool = False,
+    indices: list[int] | None = None,
+    draws: int = 4,
+    seed: int = 0,
+    patch: str = 'chosen',
+) -> Run
 ```
 
 Patch, for real, the `top` sites an attribution patching run estimated to matter most;
 for an edge attribution run, path patch its `top` strongest edges one at a time, at most 50
 (compare the two with [`edge_verification()`](#lgedge_verification)).
+
+With `circuit=True`, patch the selected heads together and singly against
+layer-matched random sets, or measure frozen edges against size-matched random
+edge sets. Set `indices` to original site indices to override magnitude ranking.
+`patch="rest"` replaces every other edge in the graph. Without a new dataset
+this is an exploratory measurement on the discovery sample.
+
+With a project dataset, freeze the strongest heads of a patching or attribution head sweep
+and patch them on all pairs of that file. Exact prompt reuse is refused. Set
+`require_new_templates` to require disjoint `meta.template` strings, and
+`prior_exposure` to record whether you already saw the confirmation results.
 
 ### lg.with_model
 
@@ -1058,7 +1139,9 @@ run.curve() -> dict[str, Any] | None
 ```
 
 An edge attribution run's faithfulness curve: for each k, the faithfulness of the k
-strongest edges and of k edges chosen at random, with intervals; None without one.
+strongest or frozen edges and of k random edges, with intervals. The field
+`frozen_indices` identifies a preselected set in the `strongest` series.
+Returns None if the experiment had no curve.
 
 #### Run.probes
 
@@ -1105,8 +1188,8 @@ sweep.summary(choose: str = 'first', top: int = 10) -> dict[str, Any]
 
 The sweep as the app's sweep view shows it: for the `top` strongest sites (0: all),
 chosen on the `"first"` value or on `"all"` values, each site's effect and interval
-at every value, the spread of its means across values, and whether it keeps its sign and
-size (`verdict`: holds, size, sign or unknown).
+at every value, the spread of its means across values, and its interval comparison
+(`verdict`: holds, size, sign, uncertain or unknown). Overlap does not establish equivalence.
 
 #### Sweep.table
 

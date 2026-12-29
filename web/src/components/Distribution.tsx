@@ -13,6 +13,10 @@ interface Point {
 }
 
 const R = 3;
+/** About how many ticks the axis has. */
+const TICKS = 4;
+/** A tick label's width per character, at its 10 px size (a little over, never under). */
+const CHAR = 6.5;
 
 /** Per-prompt values as a beeswarm (or a histogram for large n), with the mean and its CI. Pass
  * values that keep their identity between renders (useMemo), or the layout is computed again. */
@@ -58,7 +62,13 @@ export function Distribution({
       max += 0.5;
     }
     const pad = (max - min) * 0.06;
-    const x = scaleLinear().domain([min - pad, max + pad]).range([R + 2, width - R - 2]).nice();
+    const x = scaleLinear().domain([min - pad, max + pad]).nice();
+    const tickText = x.tickFormat(TICKS); // as many decimals as the tick step needs
+    const ticks = x.ticks(TICKS).map((value) => ({ value, text: tickText(value) }));
+    // A label is centered on its tick, so the plot stands in by half the longest one: a sign cut
+    // off at the edge would turn −0.2 into 0.2.
+    const inset = Math.max(R + 2, Math.ceil((Math.max(...ticks.map((t) => t.text.length)) * CHAR) / 2) + 1);
+    x.range([inset, width - inset]);
     const histogram = () => {
       const bins = 32;
       const [d0, d1] = x.domain();
@@ -66,7 +76,7 @@ export function Distribution({
       const counts = new Array(bins).fill(0);
       for (const v of finite) counts[Math.min(bins - 1, Math.floor((v.value - d0) / step))] += 1;
       const top = Math.max(...counts);
-      return { x, kind: "hist" as const, counts, step, d0, top, height: 72 };
+      return { x, ticks, kind: "hist" as const, counts, step, d0, top, height: 72 };
     };
     if (finite.length > 400) return histogram();
     // Beeswarm: place each dot at the smallest offset from the center line that doesn't overlap.
@@ -91,7 +101,7 @@ export function Distribution({
     const squeeze = spread > MAX_SPREAD ? MAX_SPREAD / spread : 1;
     for (const p of placed) p.dy *= squeeze;
     const height = Math.max(44, Math.min(spread, MAX_SPREAD) * 2 + 2 * R + 26);
-    return { x, kind: "swarm" as const, placed, height, dense: squeeze < 1 };
+    return { x, ticks, kind: "swarm" as const, placed, height, dense: squeeze < 1 };
   }, [width, finite, lo, hi]);
 
   return (
@@ -102,8 +112,6 @@ export function Distribution({
           {(() => {
             const base = plot.height - 18;
             const mid = plot.kind === "swarm" ? (base - 4) / 2 + 2 : 0;
-            const ticks = plot.x.ticks(4);
-            const tickText = plot.x.tickFormat(4); // as many decimals as the tick step needs
             return (
               <>
                 {lo !== null && hi !== null && (
@@ -132,9 +140,9 @@ export function Distribution({
                     })}
                 {mean !== null && <line className={s.mean} x1={plot.x(mean)} x2={plot.x(mean)} y1={0} y2={base + 2} />}
                 <line className={s.axis} x1={0} x2={width} y1={base + 0.5} y2={base + 0.5} />
-                {ticks.map((t) => (
-                  <text key={t} className={s.tick} x={plot.x(t)} y={plot.height - 4} textAnchor="middle">
-                    {tickText(t)}
+                {plot.ticks.map((t) => (
+                  <text key={t.value} className={s.tick} x={plot.x(t.value)} y={plot.height - 4} textAnchor="middle">
+                    {t.text}
                   </text>
                 ))}
               </>

@@ -35,14 +35,17 @@ miss zero even if no head mattered. So every sweep also reports, for each site:
   resample's most extreme site sets how far into the tails the bands reach (the max-rank method
   in Davison and Hinkley, 1997). A band contains the site's ordinary interval;
 * a **q-value** (Benjamini and Hochberg, 1995): the smallest false discovery rate at which the
-  site would count as a finding, from bootstrap p-values. A two-sided p-value is twice the
-  smaller share of resamples on either side of zero, so p < α exactly when the interval at level
-  1 − α excludes zero;
-* a **Holm-adjusted p-value** (Holm, 1979): the smallest chance of even one chance finding among
-  the sites at which this site still counts as one. It is stricter than a q-value, which bounds
-  the share of chance findings among those reported, and it holds whatever the dependence between
-  sites. A bootstrap p-value is never below 2 / (resamples + 1), so with many sites it takes many
-  resamples before any adjusted value can fall below 0.05: 144 sites need more than 5,760.
+  site would count as a finding, from bootstrap p-values. The two-sided raw p-value uses
+  twice the smaller tail count plus a one-draw correction in each tail, divided by B + 1
+  and capped at 1. Finite resolution can give a different decision from a percentile interval.
+* a **Holm-adjusted p-value** (Holm, 1979). Compare this with your family-wise error threshold.
+  The procedure controls the probability of one or more false rejections over repeated families
+  of tests, assuming valid input p-values. It does not give the probability a claim is false.
+
+With B resamples and m finite tests the smallest possible Holm-adjusted value is
+`min(1, 2m / (B + 1))`. For 144 heads, 1,000 resamples give a floor of 0.288. At least
+5,760 draws are required to get below 0.05. The bundled IOI example uses 10,000.
+More draws improve numerical resolution. They cannot add independent observations.
 
 A site whose band excludes zero, or whose q-value is small, is a finding that survives the number
 of sites tested. The inspector shows all three beside the interval.
@@ -86,7 +89,7 @@ without that bias (see [sweeps](../guides/sweeps.md)).
 
 Every run writes `results.parquet`, one row per site and prompt, with everything the statistics
 came from: the receiver, patched and reference values of the metric, the effect, the change, the
-answer probability and the preference. `run.per_prompt()` in Python, **Export → Export
+answer probability and the preference. `run.per_prompt()` in Python, **More → Export
 per-prompt CSV** in the app and `logogram export RUN` read it; anything Logogram computes can be
 recomputed from it.
 

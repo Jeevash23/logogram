@@ -84,6 +84,9 @@ test("the Help menu works from the keyboard, and its documentation opens on GitH
   await help.click();
   await menu.getByRole("menuitem", { name: "System check" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "System check" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Examples", exact: true })).toBeAttached();
+  await expect(page.getByText("Recommended precision")).toBeAttached();
+  await expect(page.getByRole("button", { name: "Back to the project" })).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "Back to the project" }).click();
   await expect(helpButton(page)).toBeVisible();
 });

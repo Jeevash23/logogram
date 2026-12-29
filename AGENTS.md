@@ -38,10 +38,9 @@ traceability come before features.
   baseline, site, position, metric, normalization, seeds, clustering, batch size, dtype, model
   revision. Nothing methodological is silently defaulted: a spec of the current version
   (`SPEC_VERSION` in `spec.py`) states every such field, and a new one is required. Specs of
-  earlier versions still run: each version's upgrade function (`upgrade_v1`, `upgrade_v2`,
-  `upgrade_v3`) fills in the fields the next version added, with the values that reproduce
-  earlier behavior (`upgrade_v1` lists those that were a choice). Ablation has no default
-  baseline.
+  earlier versions still run: each version's upgrade function (`upgrade_v1` to `upgrade_v6`)
+  fills in the fields the next version added, with the values that reproduce earlier behavior
+  (`upgrade_v1` lists those that were a choice). Ablation has no default baseline.
 * Specs use abstract sites (`resid_pre`, `resid_mid`, `resid_post`, `attn_out`, `mlp_out`,
   `head`). Library hook names appear only inside a backend (`src/logogram/backends/`).
 * Keep per-prompt values. Statistics come from them: n, mean, SD, a seeded percentile bootstrap
@@ -120,11 +119,14 @@ src/logogram/
   circuits.py          sets of sites intervened on at once, faithfulness and minimality
   direct.py            direct logit attribution
   atp.py               attribution patching (first-order estimates of patching)
-  verify.py            the spec that verifies an estimate by patching its strongest sites
+  verify.py            the spec that verifies an estimate by patching its strongest sites, or
+                       that tests frozen heads or edges, on the same prompts or on new ones
   steering.py          steering with held-out prompts and a random control
   paths.py             path patching
   edges.py             edge attribution (EAP, EAP-IG), edge patching and the faithfulness curve
   features.py          SAE features: patching and attribution patching
+  cross_layer.py       experimental: a small cross-layer transcoder fitted on a dataset's prompts,
+                       and the signed graph of one held-out prompt
   sae.py               SAE encode, decode and fit
   sae_training.py      TopK SAEs trained in the project from a training spec (saes/NAME)
   lenses.py            tuned lenses trained in the project from a training spec (lenses/NAME)
@@ -135,6 +137,7 @@ src/logogram/
   runs.py              the per-prompt evidence behind one site's number
   report.py            a run as words, and as one self-contained HTML page
   exports.py           CSV exports of a saved run
+  bundles.py           a finished run as a ZIP: its numbers, or a project that can be rerun
   schema.py            schemas for run files, history listings and live events
   fileio.py            atomic writes that never follow symlinks
   project.py           project folders: where runs, datasets and drafts live, read safely
@@ -149,6 +152,7 @@ src/logogram/
   runqueue.py          the project's run queue (.logogram/queue.json) and the one process running it
   history.py           what people say about runs (titles, stars, the archive), and deleting runs
   robustness.py        the spec that reruns a run with one choice changed
+  workers.py           a queue split into separate projects, one for each worker
   sweeps.py            one spec run across several seeds, datasets or revisions, and its table
   compare.py           run comparisons, paired prompt by prompt where they can be
   api.py               the Python API for notebooks (imported lazily by logogram/__init__.py)
@@ -157,7 +161,9 @@ src/logogram/
   heads.py             the head finder: previous-token, duplicate-token and induction heads
   backends/            ModelBackend interface, TransformerLens backend, Hugging Face access,
                        published SAE formats, the catalogue of published SAEs (SAELens's
-                       registry, built by scripts/sae_catalogue.py)
+                       registry, built by scripts/sae_catalogue.py). Experimental: pipeline.py
+                       runs a model's layers in several worker processes on this machine, with
+                       the forward passes in blocks.py
   local_models.py      models from folders on this machine, found by the hash of their files
   server/              FastAPI app, security, response models, job and event handling
   system.py            hardware report, doctor, memory estimates, the environment (logogram env)

@@ -397,3 +397,37 @@ def test_the_queue_needs_the_token_the_origin_and_the_project(app, client, ready
     assert _titles(tab.get("/api/queue", headers=same).json()) == ["Checked"]
     removed = tab.delete(f"/api/queue/{queued.json()['queued']['id']}", headers=same)
     assert removed.status_code == 200 and removed.json() == []
+
+
+def test_worker_projects_are_disjoint_runnable_and_leave_source_untouched(
+    project, tmp_path, spec_factory, tiny_backend, monkeypatch
+):
+    from dataclasses import replace
+
+    from logogram.runner import run_spec
+    from logogram.runqueue import add_to_queue, read_queue
+    from logogram.workers import split_queue
+
+    revision = "a" * 40
+    monkeypatch.setattr(tiny_backend, "info", replace(tiny_backend.info, revision=revision))
+    model = {"id": "tiny-gpt2", "revision": revision, "device": "cpu"}
+    original = [
+        add_to_queue(project, spec_factory(name=f"trial {i}", model=model)) for i in range(3)
+    ]
+    dest = tmp_path / "workers"
+    plan = split_queue(project, dest, 2)
+    assert [row["source"] for row in plan["jobs"]] == [q.id for q in original]
+    assert read_queue(project) == original
+    for i, expected in enumerate((["trial 0", "trial 2"], ["trial 1"]), 1):
+        worker = Project.open(dest / f"worker-{i:02d}")
+        queue = read_queue(worker)
+        assert [q.spec.name for q in queue] == expected
+        for q in queue:
+            assert q.spec.dataset.sha256
+            assert run_spec(q.spec, worker, backend=tiny_backend).status == "finished"
+    with pytest.raises(ValueError, match="new output"):
+        split_queue(project, dest, 2)
+    add_to_queue(project, spec_factory(model={**model, "revision": "main"}))
+    with pytest.raises(ValueError, match="commit hash"):
+        split_queue(project, tmp_path / "unpinned", 2)
+    assert not (tmp_path / "unpinned").exists()

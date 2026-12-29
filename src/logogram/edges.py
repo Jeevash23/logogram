@@ -80,7 +80,7 @@ from __future__ import annotations
 
 import math
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -134,6 +134,8 @@ MAX_EDGES = 100_000
 MAX_VALUES = 10_000_000  # edges × prompts
 # The summary lists this many of the strongest edges; edges.parquet (EDGES_FILE) holds every edge.
 SUMMARY_EDGES = 2_000
+# Reuse small plans across prompt batches. Stream large plans in exactly the same order.
+MASK_CACHE_BYTES = 64 * 1024**2
 __all__ = ["EDGES_FILE"]
 # How many of an estimate's strongest edges "Verify by path patching" measures, at most.
 VERIFY_MAX = 50
@@ -282,6 +284,29 @@ class Graph:
         """The layers whose heads or MLPs send at least one edge."""
         used = {int(s) for s in np.unique(self.edge_sender)}
         return sorted({self.senders[s].layer for s in used if self.senders[s].kind != "embed"})
+
+
+def connects_input(graph: Graph, indices: list[int]) -> bool:
+    """Can any path through these edges carry embedding changes to the logits?
+
+    Receivers are in topological order. A shared key or value can affect each
+    query head in its group. Reachability alone says nothing about effect size.
+    """
+    reached = {Node("embed", -1)}
+    for e in sorted(indices):
+        if graph.senders[int(graph.edge_sender[e])] not in reached:
+            continue
+        target = graph.receivers[int(graph.edge_receiver[e])]
+        if target.kind == "logits":
+            return True
+        if target.kind == "mlp":
+            reached.add(Node("mlp", target.layer))
+        else:
+            width = graph.n_heads // graph.n_kv_heads if target.shared else 1
+            assert target.head is not None
+            start = target.head * width
+            reached.update(Node("head", target.layer, h) for h in range(start, start + width))
+    return False
 
 
 def senders_of(receiver: Input, n_heads: int, parallel: bool) -> list[Node]:
@@ -779,6 +804,10 @@ def run_edge_attribution(
     batch_size = spec.execution.batch_size
     checks = backend.edge_checks()
     graph = build_graph(info, scope)
+    if exp.curve and exp.curve.frozen:
+        for item in exp.curve.frozen:
+            if item.index >= len(graph) or graph.edge(item.index) != item.edge:
+                raise ScopeError("A frozen edge does not match this model and graph scope.")
     scorer = make_scorer(spec, prompts)
     if not scorer.single_position():
         raise ScopeError(
@@ -992,10 +1021,17 @@ def faithfulness_curve(
             "weren't measured: every edge is the curve's last point."
         )
     gap = baselines.metric(source) - baselines.metric(receiver)
-    effect, _ = normalize(estimate, gap, spec.normalization)
-    with np.errstate(invalid="ignore"):
-        strongest = _ranking(effect.mean(axis=1))
-    orders = random_orders(E, curve.control.seed, curve.control.draws)
+    if curve.frozen:
+        strongest = np.asarray([item.index for item in curve.frozen], dtype=np.int64)
+    else:
+        effect, _ = normalize(estimate, gap, spec.normalization)
+        with np.errstate(invalid="ignore"):
+            strongest = _ranking(effect.mean(axis=1))
+    # Only prefixes are used. Keep the same seeded shuffle and release the tail.
+    orders = [
+        order[: max(counts, default=0)].copy()
+        for order in random_orders(E, curve.control.seed, curve.control.draws)
+    ]
     everything = np.arange(E)
 
     def patched(chosen: np.ndarray) -> np.ndarray:
@@ -1007,25 +1043,33 @@ def faithfulness_curve(
         return everything[keep]
 
     device = backend.device
-    plans: list[PatchPlan] = []
-    for k in counts:
-        plans.append(PatchPlan.of(graph, patched(strongest[:k]), device))
-    for k in counts:
-        for order in orders:
-            plans.append(PatchPlan.of(graph, patched(order[:k]), device))
-    plans.append(PatchPlan.of(graph, everything, device))  # every edge patched
-    metric = np.zeros((len(plans), n))
+
+    def plans() -> Iterator[PatchPlan]:
+        for k in counts:
+            yield PatchPlan.of(graph, patched(strongest[:k]), device)
+        for k in counts:
+            for order in orders:
+                yield PatchPlan.of(graph, patched(order[:k]), device)
+        yield PatchPlan.of(graph, everything, device)
+
+    n_plans = len(counts) * (1 + len(orders)) + 1
+    # Sender/receiver block pairs bound the number of entries and device allocations
+    # per plan. Avoid keeping a separate dense mask for every point of a large curve.
+    mask_bytes = sum(max(512, 4 * _places(graph, a) * _places(graph, b)) for a, b in graph.pairs)
+    cached = list(plans()) if n_plans * mask_bytes <= MASK_CACHE_BYTES else None
+    metric = np.zeros((n_plans, n))
     for group in groups:
         receiver_tokens = group.clean if receiver == "clean" else group.corrupt
         source_tokens = group.clean if source == "clean" else group.corrupt
         for sl in _chunks(len(group.members), spec.execution.batch_size):
             idx = group.members[sl]
             src = backend.capture(source_tokens[sl], keys)
-            for i, plan in enumerate(plans):
+            for i, plan in enumerate(cached if cached is not None else plans()):
                 if cancel is not None and cancel.is_set():
                     raise Cancelled()
                 forward = patched_forward(backend, plan, src, weights)
                 metric[i, idx] = scorer.score(forward, receiver_tokens[sl], idx).metric
+                del forward, plan
                 if step is not None:
                     step()
     # Faithfulness: 0 for the run with no edge chosen, 1 for every edge of the graph chosen. With
@@ -1067,6 +1111,7 @@ def faithfulness_curve(
         }
 
     out: dict[str, Any] = {
+        "frozen_indices": strongest.tolist() if curve.frozen else None,
         "patch": curve.patch,
         "counts": counts,
         "dropped": dropped,
@@ -1084,6 +1129,15 @@ def faithfulness_curve(
             "every": [[_finite(v) for v in every_row[0]]],
         },
     }
+    if graph.whole and curve.frozen and not connects_input(graph, strongest.tolist()):
+        reason = (
+            "Replacing all other edges leaves no route for the original input. "
+            "Expect near-zero faithfulness even if individual edges matter."
+            if curve.patch == "rest"
+            else "Patching these edges can change the output through other edges. "
+            "This test alone cannot establish a self-contained circuit."
+        )
+        notes.append("The frozen edges have no path from embeddings to logits. " + reason)
     if graph.whole and out["source_difference"] is not None:
         scale = float(np.abs(baselines.metric(source)).max()) or 1.0
         if out["source_difference"] > 1e-3 * scale:
@@ -1235,6 +1289,7 @@ def latest_verification(
         if r.derived_from
         and r.derived_from.run == run_id
         and r.derived_from.kind == "verification"
+        and r.experiment.get("kind") == "path_patching"
         and r.status == "finished"
     ]
     if not done or not summary.get("edges"):

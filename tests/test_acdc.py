@@ -255,6 +255,7 @@ def test_the_circuit_s_faithfulness_is_the_curve_s_for_its_edges(
                 "method": "gradient",
                 "steps": None,
                 "curve": {
+                    "frozen": None,
                     "counts": [len(kept)],
                     "patch": "rest",
                     "control": {"seed": 0, "draws": 1},

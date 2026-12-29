@@ -30,16 +30,9 @@
 
 .counter {
   font-size: var(--text-sm);
+  font-weight: 560;
   padding: 0 4px;
   white-space: nowrap;
-}
-
-.counter strong {
-  font-weight: 640;
-}
-
-.of {
-  color: var(--faint);
 }
 
 .meta {

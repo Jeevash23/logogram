@@ -2,6 +2,103 @@
 
 What changed in each version of Logogram.
 
+## Unreleased
+
+Tests of a circuit fixed before the measurement, a guided setup with a toy to start on, and
+runs that can be packed up and passed on. Specs are version 7.
+
+### Added
+
+- **Test frozen heads on new prompts.** A finished head sweep can freeze its strongest heads and
+  patch them on another dataset, from Results, with `logogram verify --dataset`, or in Python.
+  Prompt text used in the first run is refused. You can also require different template IDs, and
+  record whether you had already seen results on the new prompts. A project with one generated
+  dataset can make the second from the same dialog, with another seed and no repeated text. The
+  IOI guide has a worked example.
+- **Test a frozen circuit.** The heads or edges you choose are patched together and compared with
+  random sets of the same size. Use the same prompts for a first look, or new ones. The report
+  says when frozen edges have no path from the embeddings to the logits.
+- **A direction for the gate.** `gap_direction` asks for a clean score above the corrupt one, for
+  the reverse, or for a gap in either direction.
+- **Guided setup.** Configure can show the choices one step at a time. Advanced shows them all.
+- **A toy to start on.** Open the induction toy from the first screen. It has two planted heads
+  and needs no download. The model dialog selects its model, and leads back to the experiment
+  once it has loaded.
+- **Bundles.** `logogram bundle` and the More menu of a run save a run as a ZIP with checksums. It holds
+  the numbers alone, or a project with the prompts and notes that can be rerun.
+- **A queue split for several workers.** `logogram queue split` copies the waiting experiments
+  into separate projects and leaves the queue as it is.
+- **Attribution graphs.** A Graphs tab in Evidence opens Circuit Tracer and Logogram graph files on this
+  machine. Edge results can be exported as such a file. Features of the GPT-2 small residual SAEs
+  can copy their Neuronpedia address.
+- **Cross-layer graphs, experimental.** Fit a small cross-layer transcoder on a run's prompts,
+  trace one held-out prompt, and check the strongest direct feature in the live model. The graph
+  shows what its answer adds up from, and warns when reconstruction error is larger than the answer
+  or the live model moved the other way.
+- **Runs split by layer, experimental.** `logogram pipeline` and Distributed replay run patching
+  and ablation with the layers in separate workers on one machine. They always use raw weights in
+  float32, and the new run records that. Graphs and split runs read GPT-2, GPT-NeoX, Llama, Qwen2
+  and Qwen3 checkpoints. Pythia-70M computes in float64, and the
+  [validation record](docs/guides/validation.md) gives its differences from float32.
+- **The strongest effects, prompt by prompt.** Under its map, Results shows the 12 strongest sites
+  against every prompt, in groups by a field of the prompts' `meta` or in order of the clean minus
+  corrupt gap. Each group has its mean and interval. The groups are descriptive.
+- **What the strongest heads read.** For a sweep of heads, Results shows the mean attention of the ten
+  strongest from the last token, or from a labelled one, to the first token and each labelled
+  position, with intervals. Each prompt is read at its own labels, whatever its length.
+- **Direct against total effect.** Compare runs draws a direct attribution of every head against a
+  patching or ablation run of every head on the same prompts, one dot per head. It used to refuse
+  the pair, or to subtract one measure from the other.
+
+### Changed
+
+- **Specs are version 7.** Version 6 added `gap_direction` and `report_on`, the prompts a
+  verification measures. Version 7 added `frozen`, the edges fixed before a faithfulness curve.
+  Earlier specs still run and give the same results. A spec from a newer Logogram now says to
+  update.
+- **Verifying a split SAE run** patches the features in the order they were found, on the prompts
+  that reported them.
+- **Holm-adjusted p-values say what they can resolve.** Configure and Results warn when a run has
+  too few resamples for any adjusted value below 0.05. The IOI example now uses 10,000.
+- **Sweeps separate a consistent direction from an uncertain one.** Overlapping intervals no
+  longer count as the same effect.
+- **Results leads with the map.** Every row of a 12-layer map is on the first screen, and wider
+  windows give it wider cells. The strongest or selected effect stands beside it with its interval
+  and preference flips. The clean and corrupt scores and their gap are in the method line, and a
+  weak baseline is named above the map and on exported figures. **More** holds Rerun, Sweep, the
+  spec and the exports. The token strip starts closed for a run at every position.
+- **Dialogs keep their buttons in view** while what is above them scrolls. Load a model says how
+  loading went beside its buttons, once, and its main button is Done when the chosen model is
+  loaded.
+- The plot of the strongest effects has an axis with numbers and the measure's name. Layer
+  predictions have round ticks, and give the batch by its size with its prompts on request.
+- The chart of layer predictions shows the logit difference, with zero marked. The two probabilities
+  are the second choice.
+- Measuring layer predictions no longer changes the experiment being set up. A button adds the
+  diagnostic to it.
+- Features changes prompt on its own page and lists every feature that fires on a token on request.
+- The system check has its way on, to the projects or back to the project, beside its title.
+- The prompt counter reads "Prompt 20 · 32 prompts". The number is the prompt's index in its
+  dataset, counted from 0, as in specs, exports and every other view.
+- The README is shorter. What it held is now in the [handbook](docs/handbook.md).
+- Large faithfulness curves use less memory.
+
+### Fixed
+
+- A baseline checked in Configure stays checked once a run opens its own copy of the prompts. The
+  four-step guide is hidden while a run is going and on the view its step is done in, and the dot
+  of the current step shows.
+- The end labels of dot charts are no longer cut off, where −0.2 could read as 0.2.
+- The spec's JSON scrolls with the keyboard.
+- Compare says when two runs cover the same components at different positions, where it said they
+  share no sites. Each side is labelled with its own measure.
+- Offline, a cached model whose files are links to a drive that isn't plugged in says so, where it
+  said the model has no safetensors weights.
+- The notice after a distributed replay names what the replay changed. It called the replay a rerun
+  and asked for the device and dtype to be checked.
+- A sweep of a run split into microbatches is refused before anything is queued, and the message
+  names the run to sweep in its place. Every one of its runs used to fail.
+
 ## 0.8.0 (2026-11-26)
 
 Controls a result is read against: a gate on the baseline, random sets of the same size beside a

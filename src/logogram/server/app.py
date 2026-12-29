@@ -79,6 +79,8 @@ from logogram.spec import (
     PredictionSettings,
     Scope,
     Spec,
+    Statistics,
+    invalid_text,
     read_chat_template,
     reads_continuations,
 )
@@ -282,6 +284,9 @@ class TaskRequest(BaseModel):
     n: int = Field(ge=1, le=100_000)
     seed: int = Field(ge=0, lt=2**32)
     options: dict[str, Any] = {}
+    # A dataset whose clean and corrupt texts the new one must not repeat: the prompts a finding
+    # was made on, when these are to test it.
+    avoid: str | None = Field(default=None, max_length=1024)
     overwrite: bool = False
 
 
@@ -401,6 +406,17 @@ class AttentionRequest(AnalysisRequest):
     which: Literal["clean", "corrupt"] = "clean"
 
 
+class HeadReadsRequest(AnalysisRequest):
+    """What some heads read from one token, averaged over the prompts, with a run's statistics."""
+
+    dataset: str
+    heads: list[tuple[int, int]] = Field(min_length=1, max_length=64)
+    # The last token, or a label of the prompts.
+    query: str = "last"
+    which: Literal["clean", "corrupt"] = "clean"
+    statistics: Statistics
+
+
 class HeadKindsRequest(AnalysisRequest):
     """Score every head as a previous-token, duplicate-token and induction head on seeded random
     sequences repeated twice. Every choice that changes the scores is stated."""
@@ -488,7 +504,7 @@ class SAEAnalysisRequest(AnalysisRequest):
 class TokenFeaturesRequest(SAEAnalysisRequest):
     index: int = Field(default=0, ge=0)
     which: Literal["clean", "corrupt"] = "clean"
-    top_k: int = Field(default=8, ge=1, le=32)
+    top_k: int = Field(default=8, ge=1, le=256)
 
 
 class FeatureRequest(SAEAnalysisRequest):
@@ -526,6 +542,16 @@ class RobustnessRequest(BaseModel):
 
 
 class VerifyRequest(BaseModel):
+    circuit: bool = False
+    indices: list[Annotated[int, Field(strict=True, ge=0)]] | None = Field(
+        default=None, max_length=200
+    )
+    draws: int = Field(default=4, ge=1, le=16)
+    seed: int = Field(default=0, ge=0, lt=2**32)
+    patch: Literal["chosen", "rest"] = "chosen"
+    require_new_templates: bool = False
+    prior_exposure: bool | None = None
+    dataset: str | None = None
     top: int = Field(default=10, ge=1, le=200)
 
 
@@ -783,9 +809,7 @@ def create_app(
 
     @app.exception_handler(ValidationError)
     async def _invalid(_: Request, exc: ValidationError) -> JSONResponse:
-        first = exc.errors()[0]
-        where = ".".join(str(p) for p in first["loc"])
-        return JSONResponse({"error": f"{where}: {first['msg']}"}, status_code=400)
+        return JSONResponse({"error": invalid_text(exc)}, status_code=400)
 
     def releases_memory(endpoint: Callable[..., Any]) -> Callable[..., Any]:
         """An analysis endpoint that, when it runs out of memory (on the GPU, or in the CPU's
@@ -962,6 +986,22 @@ def create_app(
     def examples() -> list[dict[str, Any]]:
         """The bundled examples, and whether each has been copied into the projects folder."""
         return list_examples(default_projects_parent())
+
+    @app.post("/api/projects/induction-toy", response_model=M.ProjectInfo)
+    def induction_toy() -> dict[str, Any]:
+        """Create the local induction exercise once. Reopen the user's copy unchanged."""
+        from logogram.project import PROJECT_FILE
+        from logogram.toys import get_toy, write_toy
+
+        folder = default_projects_parent() / get_toy("induction").model_name
+        if folder.is_symlink():
+            raise ProjectError("The induction toy folder is a link. Choose a separate folder.")
+        if (folder / PROJECT_FILE).exists():
+            project = Project.open(folder)
+            if getattr(project.meta, "toy", None) != "induction":
+                raise ProjectError("Another project already uses the induction toy folder.")
+            return _enter(project)
+        return _enter(write_toy("induction", folder).project)
 
     @app.post("/api/projects/example", response_model=M.ProjectInfo)
     def example(body: OpenExample | None = None) -> dict[str, Any]:
@@ -1337,7 +1377,7 @@ def create_app(
 
     @app.post("/api/datasets/generate", response_model=M.TaskDatasetCreated)
     def generate_dataset(body: TaskRequest) -> dict[str, Any]:
-        from logogram.tasks import generate_task, get_task
+        from logogram.tasks import generate_fresh, generate_task, get_task
 
         project = state.require_project()
         backend = state.backend
@@ -1354,11 +1394,26 @@ def create_app(
 
             single, count = single_token, token_count
 
-        records = generate_task(
-            body.task, body.n, body.seed, body.options, single_token=single, token_count=count
-        )
+        seed, left_out = body.seed, 0
+        if body.avoid is None:
+            records = generate_task(
+                body.task, body.n, seed, body.options, single_token=single, token_count=count
+            )
+        else:
+            known = {text for r in _records(body.avoid) for text in (r.clean, r.corrupt)}
+            fresh = generate_fresh(
+                body.task,
+                body.n,
+                seed,
+                body.options,
+                known=known,
+                single_token=single,
+                token_count=count,
+            )
+            records, seed, left_out = fresh.records, fresh.seed, fresh.left_out
         created = _write_new(_new_dataset_path(project, body.name), records, body.overwrite)
-        return {**created, "metric": get_task(body.task).recommended_metric(body.options)}
+        metric = get_task(body.task).recommended_metric(body.options)
+        return {**created, "metric": metric, "seed": seed, "left_out": left_out}
 
     @app.post("/api/datasets/import", response_model=M.DatasetCreated)
     def import_dataset(body: ImportRequest) -> dict[str, Any]:
@@ -1709,6 +1764,26 @@ def create_app(
                 index=body.index,
                 layer=body.layer,
                 head=body.head,
+                which=body.which,
+                prepend_bos=body.prepend_bos,
+                batch_size=body.batch_size,
+                chat_template=body.chat_template,
+            )
+
+    @app.post("/api/heads/reads", response_model=M.HeadReads)
+    @releases_memory
+    def head_reads(body: HeadReadsRequest) -> dict[str, Any]:
+        from logogram.analysis import head_reads as reads
+
+        backend = _analysis_backend(body)
+        records = _records(body.dataset, body.limit, body.dataset_sha256)
+        with backend.lock:
+            return reads(
+                backend,
+                records,
+                heads=body.heads,
+                statistics=body.statistics,
+                query=body.query,
                 which=body.which,
                 prepend_bos=body.prepend_bos,
                 batch_size=body.batch_size,
@@ -2311,6 +2386,185 @@ def create_app(
             headers={"content-disposition": f'attachment; filename="{run_id}-sites.csv"'},
         )
 
+    @app.post("/api/runs/{run_id}/pipeline", response_model=M.StartedRun)
+    def pipeline_repeat(run_id: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        from logogram.backends.base import BackendError
+        from logogram.backends.pipeline import (
+            check_microbatch,
+            check_stages,
+            partition,
+            validate_experiment,
+        )
+        from logogram.robustness import require_finished
+
+        body = body or {}
+        devices = body.get("devices", ["cpu", "cpu"])
+        if (
+            set(body) - {"devices", "microbatch_size"}
+            or not isinstance(devices, list)
+            or not 2 <= len(devices) <= 16
+        ):
+            raise ValueError("Choose 2–16 local stages.")
+        try:
+            partition(16, devices)
+            check_microbatch(body.get("microbatch_size"))
+        except BackendError as exc:
+            raise ValueError(str(exc)) from exc
+
+        project = state.require_project()
+        require_finished(project, run_id, "Pipeline replay")
+        spec = Spec.from_path(project.readable(project.run_dir(run_id) / "spec.json"))
+        validate_experiment(spec)
+        check_stages(spec.model, devices)
+        rows = body.get("microbatch_size", spec.execution.microbatch_size)
+        change = f"Split over {len(devices)} layer stages ({', '.join(devices)}), in float32 with raw weights"
+        if rows is not None:
+            change += f", in slices of up to {rows} row{'s' if rows != 1 else ''}"
+        spec = spec.model_copy(
+            update={
+                "model": spec.model.model_copy(
+                    update={"dtype": "float32", "device": "cpu", "process_weights": False}
+                ),
+                "name": spec.name[:60].rstrip() + " · pipeline",
+                "execution": spec.execution.model_copy(update={"microbatch_size": rows}),
+            }
+        )
+        job = state.run_spec_job(
+            spec,
+            derived_from={"run": run_id, "kind": "rerun", "change": change},
+            pipeline_devices=devices,
+        )
+        return {"job": job.to_dict(), "run_id": job.run_id}
+
+    @app.post("/api/runs/{run_id}/cross-layer", response_model=M.JobInfo)
+    def build_graph(run_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        import json
+        import tempfile
+
+        from logogram.backends.base import Cancelled
+        from logogram.backends.pipeline import partition
+        from logogram.cross_layer import GraphSettings, graph
+        from logogram.fileio import write_text_atomic
+        from logogram.robustness import require_finished
+
+        project = state.require_project()
+        require_finished(project, run_id, "Cross-layer tracing")
+        spec = Spec.from_path(project.readable(project.run_dir(run_id) / "spec.json"))
+        device = body.pop("device", "cpu")
+        partition(1, [device])
+        checkpoint = body.pop("checkpoint", None)
+        weights = None
+        if checkpoint is not None:
+            import re
+
+            if not isinstance(checkpoint, str) or not re.fullmatch("[0-9a-f]{12}", checkpoint):
+                raise Missing("Unknown cross-layer checkpoint.")
+            weights = project.readable(project.root / "graphs" / checkpoint / "model.safetensors")
+        settings = GraphSettings.model_validate(body)
+
+        def work(job: Job):
+            def progress(label, done, total):
+                if job.cancel.is_set():
+                    raise Cancelled()
+                if done % max(1, total // 25) == 0:
+                    job.update(progress=dict(label=label, done=done, total=total))
+                    state.hub.publish("job", job.to_dict())
+
+            root = project.writable(project.root / "graphs")
+            dest = project.writable(root / job.id)
+            root.mkdir(exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=root) as tmp:
+                folder = Path(tmp) / "graph"
+                folder.mkdir()
+                value = graph(
+                    project,
+                    spec,
+                    settings,
+                    weights=weights,
+                    device=device,
+                    save_weights=project.writable(folder / "model.safetensors"),
+                    progress=progress,
+                )
+                value["metadata"]["source_run"] = run_id
+                write_text_atomic(
+                    project.writable(folder / "graph.json"), json.dumps(value, allow_nan=False)
+                )
+                write_text_atomic(
+                    project.writable(folder / "description.json"),
+                    json.dumps(dict(run=run_id, settings=settings.model_dump())),
+                )
+                if job.cancel.is_set():
+                    raise Cancelled()
+                folder.rename(dest)
+                job.update(progress={"graph": job.id})
+
+        return state.start_job(
+            "cross_layer", "Build cross-layer graph", work, scoped=True
+        ).to_dict()
+
+    @app.get("/api/cross-layer")
+    def graph_list() -> list[dict[str, Any]]:
+        import re
+
+        project = state.require_project()
+        from logogram.cross_layer import GraphSettings
+
+        root = project.root / "graphs"
+        if not project.inside(root) or not root.is_dir():
+            return []
+        results = []
+        for f in root.iterdir():
+            if not re.fullmatch("[0-9a-f]{12}", f.name) or not project.inside(f):
+                continue
+            try:
+                data = project.read_json(f / "description.json")
+                if data and isinstance(data.get("run"), str):
+                    settings = GraphSettings.model_validate(data.get("settings"))
+                    results.append(dict(id=f.name, run=data["run"], settings=settings.model_dump()))
+            except (OSError, ValueError):
+                continue
+        return sorted(results, key=lambda r: r["id"])
+
+    @app.get("/api/cross-layer/{key}")
+    def saved_graph(key: str) -> Response:
+        import re
+
+        from logogram.fileio import read_limited
+
+        if not re.fullmatch("[0-9a-f]{12}", key):
+            raise Missing("Unknown graph.")
+        project = state.require_project()
+        path = project.readable(project.root / "graphs" / key / "graph.json")
+        return Response(
+            read_limited(path, 16 * 1024**2, "Choose a smaller graph."),
+            media_type="application/json",
+        )
+
+    @app.get("/api/runs/{run_id}/bundle.zip")
+    def bundle_run(run_id: str, inputs: bool = False) -> StreamingResponse:
+        """Export numeric evidence by default. Input snapshots require explicit choice."""
+        from tempfile import TemporaryFile
+
+        from starlette.background import BackgroundTask
+
+        from logogram.bundles import CHUNK, write_bundle
+
+        project = state.require_project()
+        _finished(project, run_id)
+        stream = TemporaryFile(mode="w+b")  # noqa: SIM115 - closed by the response
+        try:
+            write_bundle(project, run_id, stream, inputs=inputs)
+            stream.seek(0)
+            return StreamingResponse(
+                iter(lambda: stream.read(CHUNK), b""),
+                media_type="application/zip",
+                headers={"content-disposition": 'attachment; filename="evidence.zip"'},
+                background=BackgroundTask(stream.close),
+            )
+        except BaseException:
+            stream.close()
+            raise
+
     @app.get("/api/runs/{run_id}/report.html")
     def report_run(run_id: str, hardware: bool = False) -> Response:
         """The run as one self-contained HTML page, to download and pass on."""
@@ -2410,6 +2664,11 @@ def create_app(
         prompts): a new run, derived from it as a rerun."""
         project = state.require_project()
         spec = Spec.from_path(project.readable(project.run_dir(run_id) / "spec.json"))
+        if spec.execution.microbatch_size is not None:
+            raise ValueError(
+                "This run was split into pipeline microbatches. Open its results and choose "
+                "More → Distributed replay…"
+            )
         job = state.run_spec_job(spec, derived_from={"run": run_id, "kind": "rerun"})
         return {"run_id": job.run_id, "job": job.to_dict()}
 
@@ -2428,7 +2687,7 @@ def create_app(
             raise Conflict(
                 f"{run_id} isn't a rerun of another run, so there is nothing to compare."
             )
-        return {"run_id": run_id, **compare_values(project, derived.run, run_id)}
+        return {"run_id": run_id, **compare_values(project, derived.run, run_id, derived.change)}
 
     @app.post("/api/runs/{run_id}/robustness", response_model=M.StartedRun)
     def robustness(run_id: str, body: RobustnessRequest) -> dict[str, Any]:
@@ -2448,20 +2707,33 @@ def create_app(
         """Patch, for real, the sites an attribution patching run estimated to matter most (an
         edge attribution run's edges, by path patching one at a time)."""
         from logogram.robustness import require_finished
-        from logogram.verify import verification_change, verification_spec
+        from logogram.verify import plan_verification
 
         project = state.require_project()
         run = _read_run(project, run_id)
         require_finished(project, run_id, "Verifying by patching")
         if not run["summary"]:
             raise ValueError("Only a finished run can be verified.")
-        spec = verification_spec(Spec.model_validate(run["spec"]), run["summary"], body.top)
+        spec, change = plan_verification(
+            project,
+            Spec.model_validate(run["spec"]),
+            run["summary"],
+            body.top,
+            body.dataset,
+            require_new_templates=body.require_new_templates,
+            prior_exposure=body.prior_exposure,
+            circuit=body.circuit,
+            indices=body.indices,
+            draws=body.draws,
+            seed=body.seed,
+            patch=body.patch,
+        )
         job = state.run_spec_job(
             spec,
             derived_from={
                 "run": run_id,
                 "kind": "verification",
-                "change": verification_change(spec),
+                "change": change,
             },
         )
         return {"run_id": job.run_id, "job": job.to_dict()}
@@ -2484,10 +2756,16 @@ def create_app(
     @app.get("/api/runs/{run_id}/sweep-fields", response_model=list[M.SweepFieldOut])
     def sweep_fields(run_id: str) -> list[dict[str, Any]]:
         """The fields this run's spec can be swept over, with its own value of each."""
-        from logogram.sweeps import suggested_values, sweepable_fields, value_label
+        from logogram.sweeps import (
+            refuse_split_runs,
+            suggested_values,
+            sweepable_fields,
+            value_label,
+        )
 
         project = state.require_project()
         spec, listing = _swept_run(project, run_id)
+        refuse_split_runs(spec)
         out = []
         for f, current in sweepable_fields(spec):
             suggested = suggested_values(project, spec, f, listing)
@@ -2604,11 +2882,33 @@ def create_app(
 
         return detail(state.require_project(), run_id, site)
 
+    @app.get("/api/runs/{run_id}/prompts", response_model=M.EffectsByPrompt)
+    def effects_by_prompt(
+        run_id: str, value: Literal["effect", "delta"] = "effect"
+    ) -> dict[str, Any]:
+        """The per-prompt values of the strongest sites, side by side, with the prompts' groups."""
+        from logogram.runs import effects_by_prompt as by_prompt
+
+        return by_prompt(state.require_project(), run_id, value=value)
+
     @app.get("/api/compare", response_model=M.Comparison)
     def compare(a: str, b: str) -> dict[str, Any]:
-        from logogram.compare import compare_runs
+        from logogram.compare import PositionsDiffer, compare_runs
 
-        return compare_runs(state.require_project(), a, b)
+        try:
+            return compare_runs(state.require_project(), a, b)
+        except PositionsDiffer as exc:  # nothing is wrong: the app shows it as a note
+            raise Conflict(str(exc)) from exc
+
+    @app.get("/api/compare/direct", response_model=M.DirectAgainstTotal)
+    def compare_direct(a: str, b: str) -> dict[str, Any]:
+        """Each head's direct effect in one run beside its total effect in the other."""
+        from logogram.compare import CompareError, direct_against_total
+
+        try:
+            return direct_against_total(state.require_project(), a, b)
+        except CompareError as exc:  # nothing is wrong: the app shows it as a note
+            raise Conflict(str(exc)) from exc
 
     @app.post("/api/jobs/cancel", response_model=M.CancelOut)
     async def cancel() -> dict[str, Any]:

@@ -40,7 +40,7 @@ test("saved analysis context, keyboard attention and exports", async ({ page }) 
     "Export figure SVG",
     "Download methods",
   ]) {
-    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
     const download = page.waitForEvent("download");
     await page.getByRole("menuitem", { name, exact: true }).click();
     const file = await download;
@@ -71,13 +71,14 @@ test("narrow workbench preserves the content and opens keyboard dismissible pane
 test("a run's results read its prompts as it did, after the form was configured", async ({ page }) => {
   const firstToken = page.getByRole("button", { name: /^clean token 0: / });
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await page.getByRole("button", { name: "Show tokens", exact: true }).click();
   await expect(firstToken).toHaveAccessibleName("clean token 0: When");
   await page.getByRole("button", { name: "Experiment", exact: true }).click();
   await page.getByRole("button", { name: "Configure", exact: true }).click();
   await expect(firstToken).toHaveAccessibleName("clean token 0: <|endoftext|>");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(firstToken).toHaveAccessibleName("clean token 0: When");
-  await expect(page.getByText(/^of 5$/)).toBeVisible();
+  await expect(page.getByText("Prompt 0 · 5 prompts", { exact: true })).toBeVisible();
 });
 
 test("a replaced experiment form can be undone, keeps the notes, and survives a reload", async ({ page }) => {
@@ -139,7 +140,7 @@ test("layer selection stages exact sites and persists research notes", async ({ 
   await expect(page.getByRole("checkbox", { name: "Prepend the beginning-of-sequence token" })).not.toBeChecked();
   await page.getByRole("button", { name: "Preview spec", exact: true }).click();
   const spec = JSON.parse(await page.getByLabel("Spec JSON").innerText());
-  expect(spec.scope).toEqual({ kind: "sites", sites: [{ kind: "head", layer: 0, head: 0, position: { kind: "index", index: 9 } }] });
+  expect(spec.scope).toEqual({ kind: "sites", report_on: null, sites: [{ kind: "head", layer: 0, head: 0, position: { kind: "index", index: 9 } }] });
   await page.reload();
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await page.getByRole("button", { name: "Research notes", exact: true }).click();
@@ -161,10 +162,23 @@ test("two heads share a query and prediction reports survive a completed run", a
   const table = page.getByRole("table", { name: /Per-layer vocabulary projections/ });
   await expect(table).toBeVisible();
   const projection = await table.innerText();
+  // Measuring leaves the experiment form alone, and the diagnostic joins a run only when asked to.
+  await expect(page.getByRole("status").filter({ hasText: /Experiment form replaced|Prediction diagnostic added/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add this diagnostic to a copy of the run", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Experiment form replaced" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "In the experiment", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Experiment", exact: true }).click();
   await page.getByRole("button", { name: "Configure", exact: true }).click();
   await expect(page.getByRole("region", { name: "Included prediction diagnostic" })).toBeVisible();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Prediction regression");
+  // The same diagnostic in another experiment isn't in a copy of the open run, which is still offered.
+  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await page.getByRole("button", { name: "Results", exact: true }).click();
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  await page.getByRole("button", { name: "Layer predictions", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Add this diagnostic to a copy of the run", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Experiment", exact: true }).click();
+  await page.getByRole("button", { name: "Configure", exact: true }).click();
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByRole("button", { name: "Open saved predictions" })).toBeVisible();
   // Predictions are saved before the sweep ends; reload once the whole run has finished.
@@ -190,13 +204,35 @@ test("project changes clear the other tab and reject its stale writes", async ({
   expect(response.status()).toBe(409);
   await page.getByRole("spinbutton", { name: "Prompts", exact: true }).fill("4");
   await page.getByRole("button", { name: "Generate 4 prompts", exact: true }).click();
-  await page.getByRole("button", { name: "Step 3 of 4 Check the baseline", exact: true }).click();
+  // The next step is offered from other views, with a dot for each of the four and none on its own.
+  const next = page.getByRole("button", { name: "Step 3 of 4 Check the baseline", exact: true });
+  await expect(next).toBeVisible();
+  const dots = await next.locator("[data-state]").evaluateAll((all) =>
+    all.map((e) => ({ state: e.getAttribute("data-state"), fill: getComputedStyle(e).backgroundColor, behind: getComputedStyle(e.closest("button") as Element).backgroundColor })));
+  expect(dots.map((d) => d.state)).toEqual(["done", "done", "now", "todo"]);
+  expect(dots[2].fill).not.toBe(dots[2].behind);
+  expect(dots[2].fill).toBe(dots[0].fill);
+  await next.click();
+  await expect(next).toHaveCount(0);
   await page.getByRole("button", { name: "Check the baseline", exact: true }).click();
   await expect(page.getByText("Clean logit diff", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Step 4 of 4 Run the experiment", exact: true }).click();
+  const last = page.getByRole("button", { name: "Step 4 of 4 Run the experiment", exact: true });
+  await last.click();
+  // No step is next while a run goes on, and the baseline stays checked after it.
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  await name.fill("Held run");
+  await expect(last).toHaveCount(0);
   await page.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Export", exact: true })).toBeVisible();
+  await expect(page.locator("footer")).toContainText("“Held run”");
+  await expect(page.getByRole("button", { name: /^Step \d of 4/ })).toHaveCount(0);
+  await page.request.post("/api/jobs/cancel", { headers: ORIGIN });
+  await last.click();
+  await name.fill("Heads");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByRole("button", { name: "More", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Saved prompts of this run/ })).toBeVisible();
+  await page.getByRole("button", { name: "Experiment", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Ready to run" })).toContainText("Checked:");
   await second.close();
 });
 
@@ -209,7 +245,20 @@ test("an SAE's features are read, estimated and verified by patching", async ({ 
   await card.getByRole("button", { name: "Measure the fit" }).click();
   await expect(card.getByText("Variance explained")).toBeVisible();
   await expect(card.getByText("100%")).toBeVisible();
-  await page.getByLabel("Features on each token").locator("button[aria-pressed]").first().click();
+  // A token's other features open in place, and the prompt is changed without leaving the page.
+  const tokens = page.getByLabel("Features on each token");
+  const row = tokens.getByRole("listitem").filter({ has: page.locator("button[aria-pressed]") }).first();
+  await expect(row.locator("button[aria-pressed]")).toHaveCount(5);
+  const more = row.getByRole("button", { name: /^Show \d+ more features of token \d+$/ });
+  const others = Number((await more.innerText()).replace("+", ""));
+  await more.click();
+  await expect(row.locator("button[aria-pressed]")).toHaveCount(5 + others);
+  await row.getByRole("button", { name: "show 5", exact: true }).click();
+  await expect(row.locator("button[aria-pressed]")).toHaveCount(5);
+  await tokens.getByRole("button", { name: "Next prompt", exact: true }).click();
+  await expect(tokens.getByText(/^Prompt 1 · \d+ prompts$/)).toBeVisible();
+  await tokens.getByRole("button", { name: "Previous prompt", exact: true }).click();
+  await tokens.locator("button[aria-pressed]").first().click();
   await expect(page.getByText("Where it fires most")).toBeVisible();
   // What the feature writes: the tokens it promotes and suppresses, read where it fires most.
   const promotes = page.getByRole("list", { name: "Promotes, logit change per unit of the feature" });

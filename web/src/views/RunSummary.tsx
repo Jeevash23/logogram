@@ -10,7 +10,7 @@ import { bytes, count, duration, plural, roughDuration } from "../lib/format";
 import type { EdgePlanState } from "../lib/edgePlan";
 import { modelName, useAnalysisContext } from "../lib/hooks";
 import { metricWords } from "../lib/metrics";
-import { experimentText, gateText, scopeText, workloadText } from "../lib/spec";
+import { setRowCount, experimentText, gateText, scopeText, workloadText } from "../lib/spec";
 import { behaviorPresent, PRESENT_GAP } from "../lib/thresholds";
 import { runnerName, runWouldQueue, useStore } from "../store/app";
 import e from "./ExperimentView.module.css";
@@ -55,6 +55,7 @@ export function RunSummary({
   edgePlan?: EdgePlanState | null;
 }) {
   const titleId = useId();
+  const setForm = useStore(st => st.setForm);
   const waiting = useStore(runWouldQueue);
   const runner = useStore((st) => st.queueRunner);
   const loaded = useStore((st) => (st.model.state === "ready" ? st.model.info : undefined));
@@ -62,8 +63,20 @@ export function RunSummary({
   const wrapped = useStore((st) => st.form.chatTemplate !== null);
   // The loaded model runs the spec, so what is known about it applies when the spec names it.
   const chat = loaded && !wrapped && (!spec || spec.model.id === loaded.id) ? chatReason(loaded) : null;
+  const sites = scope.kind === "sites" ? scope.sites.length
+    : scope.kind === "site_sets" ? setRowCount(scope)
+    : scope.kind === "edges" ? scope.edges.length
+    : !loaded || !spec || spec.model.id !== loaded.id ? null
+    : scope.kind === "heads" ? loaded.n_layers * loaded.n_heads
+    : scope.kind === "head_inputs" ? loaded.n_layers * (scope.input === "q" ? loaded.n_heads : loaded.extra?.n_key_value_heads ?? loaded.n_heads)
+    : scope.kind === "layer_components" ? loaded.n_layers * scope.components.length
+    : scope.kind === "neurons" && loaded.d_mlp ? scope.layers.length * loaded.d_mlp : null;
+  const minimum = sites ? 40 * sites : 0;
+  const recommended = Math.max(10000, Math.ceil(minimum / 1000) * 1000);
+  const showFloor = spec && sites && n > 1 && bootstrap < minimum &&
+    !["probe", "das", "steering", "acdc", "edge_attribution"].includes(method);
   return (
-    <section className={e.panel} aria-labelledby={titleId}>
+    <section id="run-summary" tabIndex={-1} className={e.panel} aria-labelledby={titleId}>
       <h2 id={titleId} className={e.panelTitle}>
         {spec ? "Ready to run" : "Not ready to run"}
       </h2>
@@ -88,6 +101,16 @@ export function RunSummary({
             </dd>
           </>
         )}
+        {showFloor && sites && <>
+          <dt>Holm limit</dt>
+          <dd>
+            <span>For {count(sites)} finite tests the smallest adjusted p is {Math.min(1, 2 * sites / (bootstrap + 1)).toPrecision(3)}.
+              A value below 0.05 needs at least {count(minimum)} resamples.</span>
+            {recommended <= 100000 ?
+              <Button variant="ghost" size="small" className={e.factAction} onClick={() => setForm({ bootstrap: recommended })}>Use {count(recommended)} resamples</Button> :
+              <span className={e.factNote}>Above the 100,000 limit. Plan a smaller family before testing.</span>}
+          </dd>
+        </>}
         <dt>Baseline</dt>
         <dd>
           <BaselineState />

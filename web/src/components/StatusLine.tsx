@@ -33,7 +33,7 @@ export function StatusLine() {
     const p = live?.progress;
     if (p) {
       progress = p.done / p.total;
-      const eta = progress > 0.02 ? (p.elapsed_s * (1 - progress)) / progress : null;
+      const eta = progress > 0 && progress < 1 ? (p.elapsed_s * (1 - progress)) / progress : null;
       text = `Running “${job.title}” · layer ${p.layer}`;
       detail = `${count(p.done)} of ${count(p.total)} rows · ${pct(progress)}${eta !== null ? ` · about ${duration(eta)} left` : ""}`;
     } else if (model.state === "loading") {

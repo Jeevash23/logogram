@@ -63,6 +63,40 @@ def test_offline_cache_refuses_pickle_weights(tmp_path, monkeypatch):
     loader.assert_not_called()
 
 
+@pytest.mark.parametrize("away", ["weights", "every file", "the whole model"])
+def test_offline_cache_says_when_its_files_are_on_another_drive(tmp_path, monkeypatch, away):
+    from huggingface_hub.errors import OfflineModeIsEnabled
+
+    from logogram.backends.hub import validate_local_weights
+
+    cache, drive = tmp_path / "hub", tmp_path / "unplugged"
+    monkeypatch.setattr("huggingface_hub.constants.HF_HUB_CACHE", str(cache))
+    monkeypatch.setattr("huggingface_hub.file_download.HF_HUB_CACHE", str(cache), raising=False)
+    monkeypatch.setattr(
+        "huggingface_hub.HfApi.model_info", Mock(side_effect=OfflineModeIsEnabled())
+    )
+    model = cache / "models--test--model"
+    if away == "the whole model":
+        cache.mkdir()
+        model.symlink_to(drive / "model", target_is_directory=True)
+    else:
+        folder = model / "snapshots" / ("a" * 40)
+        folder.mkdir(parents=True)
+        (folder / "model.safetensors").symlink_to(drive / "weights")
+        if away == "weights":
+            (folder / "config.json").write_text("{}", encoding="utf-8")
+            with pytest.raises(BackendError, match="Plug in the drive"):
+                validate_local_weights(folder)
+        else:
+            (folder / "config.json").symlink_to(drive / "config")
+    with pytest.raises(BackendError) as refused:
+        resolve("test/model", None)
+    assert str(refused.value) == (
+        "The cached weights of this model point to a file that is not there. Plug in the drive "
+        "that holds them, or go online to download them again."
+    )
+
+
 @pytest.mark.parametrize(
     "shard",
     [

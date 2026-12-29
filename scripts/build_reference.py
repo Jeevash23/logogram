@@ -498,7 +498,9 @@ class SpecPage:
             "along the mean difference without continuations. Version 3 specs (Logogram 0.5 and "
             "0.6) read as version 4 with what version 4 adds turned off: the SAE a spec names is "
             "a published one, and the layer predictions read the logit lens. Version 4 also adds "
-            "methods and sources that a version 3 spec can't name.",
+            "methods and sources that a version 3 spec can't name. Version 5 adds experimental "
+            "controls. Version 6 preserves older absolute gap gates and reads earlier lists "
+            "of sites with `report_on` set to null. Version 7 reads earlier curves with `frozen` set to null, ranking edges on the measured prompts.",
             "",
             "Objects that come in several kinds (an experiment, a scope, a position, ...) say which "
             "with their `kind`, and each kind has fields of its own.",

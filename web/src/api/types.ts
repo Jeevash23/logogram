@@ -93,7 +93,7 @@ export interface ModelStatus {
 export interface Job {
   project_session?: string | null;
   id: string;
-  kind: "load_model" | "load_sae" | "run" | "add_model" | "import_corpus" | "train_sae" | "train_lens";
+  kind: "load_model" | "load_sae" | "run" | "add_model" | "import_corpus" | "train_sae" | "train_lens" | "cross_layer";
   title: string;
   status: "running" | "finished" | "failed" | "cancelled";
   run_id: string | null;
@@ -429,8 +429,51 @@ export interface Reproduction {
   original_rows: number;
   /** The largest change in a per-prompt value; null when the rows differ. */
   largest: number | null;
+  /** What a replay changed on purpose, in words. Absent for a rerun of the same spec. */
+  change?: string | null;
   /** The sentence `logogram run` says it in. */
   text: string;
+}
+
+/** Each head's direct effect beside its total effect (logogram.compare.direct_against_total). */
+export interface DirectAgainstTotal {
+  /** The run each measure comes from. */
+  direct: string;
+  total: string;
+  points: DirectTotalPoint[];
+  n_prompts: number;
+  direct_ci: number;
+  total_ci: number;
+}
+
+export interface DirectTotalPoint {
+  layer: number;
+  head: number;
+  label: string;
+  direct: Stat;
+  total: Stat;
+}
+
+/** The prompts that share a value of a meta field, and their mean at each site. */
+export interface PromptGroup {
+  name: string;
+  n: number;
+  /** Their mean clean minus corrupt score; null where the run reads one side alone. */
+  gap: number | null;
+  means: { mean: number | null; lo: number | null; hi: number | null }[];
+}
+
+/** The per-prompt values behind a run's strongest sites (logogram.runs.effects_by_prompt). */
+export interface EffectsByPrompt {
+  run_id: string;
+  value: "effect" | "delta";
+  sites: SiteResult[];
+  prompts: number[];
+  /** A row per site and a column per prompt. */
+  values: (number | null)[][];
+  gaps: (number | null)[];
+  fields: { name: string; values: string[]; groups: PromptGroup[] }[];
+  dataset_available: boolean;
 }
 
 /** A dataset file renamed (its new name and path) or deleted (the ones it had). */
@@ -715,7 +758,7 @@ export type ScopeSpec =
   | { kind: "heads"; position: PositionSpec }
   | { kind: "layer_position"; site: StreamKind; positions: "each" | "labels" }
   | { kind: "layer_components"; components: StreamKind[]; position: PositionSpec }
-  | { kind: "sites"; sites: SiteSpec[] }
+  | { kind: "sites"; sites: SiteSpec[]; report_on?: number[] | null }
   /** Every feature of the spec's SAE; attribution patching keeps the top ones. With `choose_on`, a
    * seeded share of the prompts chooses them and the rest report them (both null: every prompt). */
   | { kind: "features"; position: PositionSpec; top: number; choose_on: number | null; seed: number | null }
@@ -749,6 +792,7 @@ export interface DonorGroupSpec {
  * prompts on which the model prefers the answer, a least mean clean–corrupt gap, or both. */
 export interface GateSpec {
   min_correct: number | null;
+  gap_direction?: "absolute" | "clean_higher" | "corrupt_higher";
   min_gap: number | null;
 }
 
@@ -788,7 +832,10 @@ export interface EdgeSpec {
 /** The faithfulness curve of an edge attribution run: the k strongest edges as a circuit, for each
  * k of `counts`, patching the chosen edges (`chosen`) or every edge but them (`rest`), beside edges
  * chosen at random (`draws` seeded shuffles). */
+export interface FrozenEdge { index: number; edge: EdgeSpec }
+export interface CircuitOptions { circuit: true; indices: number[]; patch: "chosen" | "rest"; draws: number; seed: number }
 export interface FaithfulnessCurveSpec {
+  frozen: FrozenEdge[] | null;
   counts: number[];
   patch: "chosen" | "rest";
   control: { seed: number; draws: number };
@@ -912,9 +959,9 @@ export type ChatTemplateSpec =
   | { kind: "user_turn"; system: string | null }
   | { kind: "assistant_prefix"; system: string | null; user: string };
 
-/** A version 5 spec: every choice that can change a number is stated. A probe has no metric. */
+/** A version 7 spec: every choice that can change a number is stated. A probe has no metric. */
 export interface Spec {
-  logogram_spec: 5;
+  logogram_spec: 7;
   name: string;
   notes: string;
   model: ModelRef;
@@ -1203,6 +1250,7 @@ export interface EdgeCurvePoint {
  * of the scope patched (with the whole graph, the source run: `source_difference` is how far its
  * metric is from the source prompt's, over prompts). */
 export interface EdgeCurve {
+  frozen_indices?: number[] | null;
   patch: "chosen" | "rest";
   counts: number[];
   dropped: number[];
@@ -1632,7 +1680,7 @@ export interface SweepPoint {
   n: number | null;
 }
 
-export type SweepVerdict = "holds" | "size" | "sign" | "unknown";
+export type SweepVerdict = "holds" | "size" | "sign" | "uncertain" | "unknown";
 
 export interface SweepSite {
   key: string;
@@ -2040,6 +2088,22 @@ export interface HeadKindsReport {
   top: Record<HeadKindName, TopHead[]>;
 }
 
+/** What some heads read from one token, averaged over prompts (logogram.analysis.head_reads). */
+export interface HeadReads {
+  which: Side;
+  /** "last", or a label of the prompts. */
+  query: string;
+  heads: { layer: number; head: number }[];
+  /** "first", the prompts' labels and "elsewhere", with the prompts each is averaged over. */
+  columns: { key: string; label: boolean; n: number }[];
+  /** A row per head and a cell per column: null where the column's token always comes later. */
+  cells: ({ mean: number | null; lo: number | null; hi: number | null } | null)[][];
+  first_token: string | null;
+  n: number;
+  n_total: number;
+  ci: number;
+}
+
 export interface AttentionData {
   layer: number;
   head: number;
@@ -2242,6 +2306,10 @@ export interface DeriveRequest {
 export interface TaskDatasetCreated extends DatasetCreated {
   /** The metric that reads the new dataset's answers. */
   metric: MetricKind;
+  /** The seed its prompts were made with, which can be a later one than asked for when prompts of
+   * another dataset are avoided, and how many pairs were left out for repeating its text. */
+  seed: number;
+  left_out: number;
 }
 
 /** A prompt in the loaded model's own chat template: the whole text, where the prompt is in it

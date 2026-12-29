@@ -11,6 +11,12 @@ what an intervention changes and the cell you have chosen to change, as a figure
 would. Green means a loaded model. Effects use a diverging cobalt to amber scale, always with its
 legend, and nothing else does.
 
+For a first experiment without a download, choose **All projects → Open induction toy**.
+Load **toy-induction** from Local models, then run **Which heads restore the answer?**.
+Two heads are wired to copy the pattern. Each should restore the full gap on its own,
+and the other heads should have effects near zero. This tests the measurement on a known
+circuit. Open the GPT-2 examples to investigate a trained model.
+
 ## Explore: look inside the model
 
 * **Model** draws the model map with the model's real dimensions: one row per layer, from layer
@@ -89,12 +95,12 @@ legend, and nothing else does.
 
 ## Evidence: read what happened
 
-* **Results** shows the open run: its title, method and notes, the figures at a glance, the map
-  with its scale, a forest plot of the strongest sites with their intervals, and the actions:
-  **Check robustness**, **Rerun**, **Sweep…**, **Verify top 10 by patching** (for attribution
+* **Results** shows the open run: its title, method, baseline and notes, the map with its scale, the
+  strongest or selected effect beside it, a forest plot of the strongest sites with their
+  intervals, and the actions: **Check robustness**, **Verify top 10 by patching** (for attribution
   patching), **Verify top 20 by path patching** (for edge attribution), **Test the top sites as a
-  circuit**, and **Export** (the HTML report, figures and CSV; see
-  [share a result](guides/share-results.md)). **Rerun** runs the spec again exactly as it ran, as
+  circuit**, and **More**, which holds **Rerun**, **Sweep…**, the spec and the exports (the HTML
+  report, figures and CSV; see [share a result](guides/share-results.md)). **Rerun** runs the spec again exactly as it ran, as
   a new run: when it finishes, a notice says whether every per-prompt value matches the original
   exactly, as `logogram run` does, and a difference offers the two runs' comparison. A failed or
   cancelled run offers **Rerun** too, beside **Edit and rerun**, which opens its spec in the form.
@@ -104,15 +110,34 @@ legend, and nothing else does.
   components, its faithfulness curve and their verification by path patching. An
   [ACDC](concepts/acdc.md) run draws the circuit it found the same way, with the edges it kept and
   the circuit's faithfulness, and lists every edge with whether it was kept.
+  Under the map, **The strongest effects, prompt by prompt** gives the 12 sites with the largest
+  mean a row each and every prompt a column, so an effect carried by one kind of prompt shows.
+  **Prompts by** groups the prompts by a field of their `meta`, such as the template, with each
+  group's mean, interval and clean minus corrupt gap. It can also order them by that gap or by their
+  number. A group of fewer than five prompts (or clusters, for a run that resamples them) has no
+  interval. Group means are read after the fact, so they describe these prompts and test nothing.
+  With more than 400 prompts only the means are drawn. Choosing a cell opens that site and that
+  prompt.
+  For a sweep of heads, **What the strongest heads read** gives the mean attention of the ten
+  strongest from the last token to the first token and to each position labelled in the prompts,
+  with intervals, beside each head's effect. **From** reads them from a labelled token instead, for
+  a head that acts before the end of the prompt. Each prompt is read at its own labels, so prompts
+  of different lengths are averaged together. A run doesn't keep attention, so this needs its model
+  loaded. Attention shows where a head reads, not what that changes.
 * **Compare runs** puts two runs side by side, or their difference, with paired differences
   prompt by prompt where they measured the same prompts (see
-  [compare two runs](guides/compare-runs.md)).
+  [compare two runs](guides/compare-runs.md)). A direct attribution beside patching or ablation is
+  drawn as each head's direct effect against its total effect.
 * **Sweeps** shows a sweep: one spec run across several seeds, datasets or checkpoints, and which
-  sites keep their sign and size across them (see [sweeps](guides/sweeps.md)).
+  sites show consistent direction with overlapping intervals (see [sweeps](guides/sweeps.md)).
 * **Research notes** keeps saved selections and notes, to reopen, edit or delete. **Save
   selection** (in Model) writes named sites, their exact positions, the model's settings, the run
   they came from and your observations to the project's `research.json`. A note changed meanwhile
   in another tab isn't overwritten: your text stays, to save as a separate note.
+
+* **Graphs** lists the attribution graphs saved in the project, builds one from a finished run and
+  opens Circuit Tracer or Logogram files (see
+  [trace a cross-layer feature](guides/native-graphs.md)). It is experimental.
 
 ## Around the workspaces
 

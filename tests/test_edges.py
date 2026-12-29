@@ -20,6 +20,7 @@ from logogram.edges import (
     PatchPlan,
     _Patcher,
     build_graph,
+    connects_input,
     count_edges,
     edge_cost,
     edge_verification_spec,
@@ -33,7 +34,12 @@ from logogram.runner import run_spec
 from logogram.spec import GraphScope, Spec
 from logogram.stats import compute_site_stats, resample_counts
 
-CURVE = {"counts": [1, 3, 10, 30], "patch": "chosen", "control": {"seed": 0, "draws": 2}}
+CURVE = {
+    "frozen": None,
+    "counts": [1, 3, 10, 30],
+    "patch": "chosen",
+    "control": {"seed": 0, "draws": 2},
+}
 # GPT-2 and Pythia give each head its own key and value; Llama and Qwen 2 share each key and
 # value among a group of query heads (grouped-query attention).
 EDGE_ARCHS = ["gpt2", "gpt_neox", "llama", "qwen2"]
@@ -106,6 +112,17 @@ def _info(n_layers: int, n_heads: int, structure: str, n_kv: int | None = None) 
 
 
 # -- the graph -----------------------------------------------------------------------------------
+
+
+def test_connectivity_through_shared_key_inputs():
+    graph = build_graph(_info(2, 4, "sequential", n_kv=2), GraphScope(layers=None, logits=True))
+    ids = {graph.label(i): i for i in range(len(graph))}
+    key = ids["embeddings → L0 KV0 k"]
+    out = ids["L0 H1 → logits"]
+    assert connects_input(graph, [out, key])
+    assert not connects_input(graph, [out])
+    assert not connects_input(graph, [key, ids["L0 H2 → logits"]])
+    assert connects_input(graph, [ids["embeddings → L0 MLP"], ids["L0 MLP → logits"]])
 
 
 def test_the_graph_has_the_edges_of_the_literature() -> None:
@@ -731,6 +748,7 @@ def test_a_run_keeps_every_edge_and_lists_the_strongest(
     assert summary["measure"] == "estimate"
     assert "scale recomputed" in summary["metric"]["description"]
     assert len(summary["sites"]) == summary["n_sites"] == 20
+    assert any("110 finite tests" in w for w in summary["warnings"])
     table = pq.read_table(outcome.folder / EDGES_FILE).to_pylist()
     assert len(table) == 110
     strongest = sorted(table, key=lambda r: -abs(r["effect_mean"]))[:20]
@@ -922,3 +940,93 @@ def test_the_app_runs_edges_and_shows_their_verification(
     assert table["run"] == started["run_id"] and table["n"] == 5
     report = client.get(f"/api/runs/{run_id}/report.html", headers=auth).text
     assert "Estimates against path patching" in report
+
+
+def test_frozen_edge_circuit_reuses_explicit_ids_on_new_prompts(
+    project, tiny_backend, spec_factory
+):
+    import logogram as lg
+    from logogram.datasets import write_dataset
+    from logogram.ioi import generate_ioi
+    from logogram.verify import plan_verification
+
+    discovery = lg.run(edge_spec(spec_factory), project, model=tiny_backend)
+    write_dataset(project.dataset_file("test.jsonl"), generate_ioi(8, seed=22, templates=["met"]))
+    selected = [40, 10, 0]
+    result = lg.verify_run(
+        discovery,
+        dataset="test.jsonl",
+        circuit=True,
+        indices=selected,
+        draws=2,
+        seed=3,
+        require_new_templates=True,
+    )
+    curve = result.summary["edges"]["curve"]
+    assert any("no path from embeddings" in w for w in result.summary["warnings"])
+    assert curve["frozen_indices"] == selected
+    assert curve["counts"] == [3] and curve["draws"] == 2
+    assert len(curve["per_prompt"]["strongest"][0]) == 8
+    assert curve["every"]["faithfulness"]["mean"] == pytest.approx(1, abs=1e-4)
+    assert result.spec.dataset.sha256 != discovery.spec.dataset.sha256
+    assert lg.load_run(project, result.id).spec == result.spec
+    for bad in ([2, 2], [100000], []):
+        with pytest.raises(ValueError, match="distinct"):
+            plan_verification(
+                project, discovery.spec, discovery.summary, 3, circuit=True, indices=bad
+            )
+    data = result.spec.model_dump()
+    data["experiment"]["curve"]["frozen"][0]["index"] = 42
+    with pytest.raises(lg.api.LogogramError, match="does not match"):
+        lg.run(data, project, model=tiny_backend)
+
+
+def test_a_robustness_check_keeps_the_frozen_edges(spec_factory):
+    from logogram.robustness import robustness_spec
+
+    data = edge_spec(spec_factory, curve=CURVE).model_dump(mode="json")
+    data["dataset"]["sha256"] = "0" * 64
+    data["model"]["revision"] = "a" * 40
+    graph = build_graph(_info(2, 4, "sequential"), GraphScope(layers=None, logits=True))
+    frozen = [
+        {"index": i, "edge": graph.edge(i).model_dump(mode="json", exclude_none=True)}
+        for i in (40, 10, 0)
+    ]
+    data["experiment"]["curve"] |= {"frozen": frozen, "counts": [3]}
+    original = Spec.model_validate(data)
+    changed = original.model_dump(mode="json")["experiment"]
+    changed |= {"method": "integrated_gradients", "steps": 5}
+    variant, change = robustness_spec(original, experiment=changed)
+    assert variant.experiment.curve == original.experiment.curve
+    assert "3 frozen edges" in change
+    # A curve that leaves the field out, as version 6 wrote it, still tests the run's own edges.
+    del changed["curve"]["frozen"]
+    assert robustness_spec(original, experiment=changed)[0] == variant
+
+
+def test_old_curve_still_ranks_on_the_run(spec_factory):
+    data = edge_spec(spec_factory, curve=CURVE).model_dump()
+    data["experiment"]["curve"].pop("frozen")
+    with pytest.raises(ValueError, match="frozen"):
+        Spec.model_validate(data)
+    data["logogram_spec"] = 6
+    assert Spec.model_validate(data).experiment.curve.frozen is None
+
+
+def test_joint_verification_controls_and_singles(project, tiny_backend, spec_factory):
+    import logogram as lg
+
+    source = lg.run(spec_factory(), project, model=tiny_backend)
+    result = lg.verify_run(source, circuit=True, indices=[0, 4], draws=3, seed=7)
+    assert result.spec.scope.controls.match == "layer"
+    assert len(result.summary["sites"]) == 6
+    assert "Discovery prompts reused" in result.manifest["derived_from"]["change"]
+
+
+def test_streamed_masks_match_cached_curves(project, tiny_backend, spec_factory, monkeypatch):
+    spec = edge_spec(spec_factory, curve={**CURVE, "patch": "rest"})
+    first = run_spec(spec, project, backend=tiny_backend)
+    monkeypatch.setattr("logogram.edges.MASK_CACHE_BYTES", 0)
+    streamed = run_spec(spec, project, backend=tiny_backend)
+    assert streamed.status == first.status == "finished"
+    assert first.summary["edges"]["curve"] == streamed.summary["edges"]["curve"]

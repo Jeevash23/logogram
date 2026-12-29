@@ -48,7 +48,7 @@ test("edge attribution states its direction, its estimate and its curve, and whi
     direction: "clean_to_corrupt",
     method: "gradient",
     steps: null,
-    curve: { counts: [1, 3, 10, 30, 100, 300, 1000, 3000, 10000], patch: "rest", control: { seed: 0, draws: 1 } },
+    curve: { frozen: null, counts: [1, 3, 10, 30, 100, 300, 1000, 3000, 10000], patch: "rest", control: { seed: 0, draws: 1 } },
   });
   expect(spec.scope).toEqual({ kind: "graph", layers: null, logits: true });
   expect(spec.name).toBe("Edges clean→corrupt · the whole graph");
@@ -80,7 +80,7 @@ test("the curve's numbers of edges increase, its random control is seeded, and i
   expect(refused({ ...curve, edgeDraws: 17 })).toBe("Draw the random edges from 1 to 16 times.");
   expect(refused({ ...curve, edgeSeed: -1 })).toBe("The random control's seed is a whole number from 0.");
   expect(built({ ...curve, edgeDraws: 3, edgeSeed: 7, edgeCounts: "5, 50" }).experiment).toMatchObject({
-    curve: { counts: [5, 50], patch: "chosen", control: { seed: 7, draws: 3 } },
+    curve: { frozen: null, counts: [5, 50], patch: "chosen", control: { seed: 7, draws: 3 } },
   });
 
   // Chosen layers: at least one, and only those the loaded model has.

@@ -69,7 +69,7 @@ test("a feature is steered along where its SAE writes, and the run says what the
   await page.getByRole("button", { name: "Preview spec", exact: true }).click();
   const spec = JSON.parse(await page.getByLabel("Spec JSON").innerText());
   expect(spec.experiment).toMatchObject({ kind: "steering", apply_to: "corrupt", direction: { kind: "sae_feature", feature }, continuations: { prompts: 2, tokens: 4 } });
-  expect(spec.scope).toEqual({ kind: "sites", sites: [{ kind: "resid_pre", layer: 1, head: null, position: { kind: "last" } }] });
+  expect(spec.scope).toEqual({ kind: "sites", report_on: null, sites: [{ kind: "resid_pre", layer: 1, head: null, position: { kind: "last" } }] });
   expect(spec.sae).toMatchObject({ repo: "local/exact" });
   await page.getByRole("button", { name: "Configure", exact: true }).click();
   await page.getByRole("button", { name: "Run", exact: true }).click();

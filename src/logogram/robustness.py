@@ -6,9 +6,10 @@ here, so the three change exactly the same thing.
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
-from logogram.spec import NAME_MAX, Spec, describe_intervention, upgrade_v4
+from logogram.spec import NAME_MAX, Spec, describe_intervention
 
 SUFFIX = " · robustness"
 
@@ -46,6 +47,31 @@ def require_finished(project: Any, run_id: str, action: str) -> None:
     raise RobustnessError(f"{action} needs a finished run, and this one {state}.")
 
 
+def refuse_microbatches(spec: Spec, action: str) -> None:
+    """Refuse ``action`` on a run split into pipeline microbatches: only a pipeline runs that
+    schedule, and what it would compare was measured on another one."""
+    if spec.execution.microbatch_size is not None:
+        raise RobustnessError(
+            f"{action} can't use a run split into pipeline microbatches. Use the run it was "
+            "replayed from."
+        )
+
+
+def _filled(experiment: dict[str, Any], original: Spec) -> dict[str, Any]:
+    """``experiment`` with the fields that later spec versions added, where it leaves them out: no
+    donor group for a resample baseline, and for a faithfulness curve the original's own frozen
+    edges, so a check never swaps the edges it tests without saying so."""
+    data = copy.deepcopy(experiment)
+    baseline = data.get("baseline")
+    if isinstance(baseline, dict) and baseline.get("kind") == "resample":
+        baseline.setdefault("group", None)
+    curve = data.get("curve")
+    if isinstance(curve, dict) and "frozen" not in curve:
+        own = original.model_dump(mode="json")["experiment"].get("curve") or {}
+        curve["frozen"] = own.get("frozen")
+    return data
+
+
 def robustness_spec(
     original: Spec, *, experiment: dict[str, Any] | None = None, dtype: str | None = None
 ) -> tuple[Spec, str]:
@@ -53,6 +79,7 @@ def robustness_spec(
     words for the run's provenance."""
     if (experiment is None) == (dtype is None):
         raise RobustnessError("Change either the experiment or the dtype.")
+    refuse_microbatches(original, "Checking robustness")
     data = original.model_dump(mode="json")
     if dtype is not None:
         if dtype == original.model.dtype:
@@ -60,10 +87,8 @@ def robustness_spec(
         # The same run in another precision: what rounding changed.
         data["model"]["dtype"] = dtype
     else:
-        # An experiment written for a version 4 spec leaves out what version 5 added (a resample
-        # baseline's donor group): it reads with that off, as a version 4 spec does.
-        data["experiment"] = experiment
-        data = upgrade_v4(data)
+        assert experiment is not None  # one of the two is given
+        data["experiment"] = _filled(experiment, original)
     data["name"] = original.name[: NAME_MAX - len(SUFFIX)].rstrip() + SUFFIX
     variant = Spec.model_validate(data)
     if variant.model_dump(mode="json") == original.model_dump(mode="json") | {"name": variant.name}:

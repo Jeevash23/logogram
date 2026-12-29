@@ -67,6 +67,7 @@ export type View =
   | "predictions"
   | "features"
   | "notes"
+  | "graphs"
   | "prompts"
   | "baseline"
   | "experiment"
@@ -113,6 +114,7 @@ export const WORKSPACE_VIEWS: { id: Workspace; views: { id: View; label: string 
       { id: "compare", label: "Compare runs" },
       { id: "sweep", label: "Sweeps" },
       { id: "notes", label: "Research notes" },
+      { id: "graphs", label: "Graphs" },
     ],
   },
 ];
@@ -306,7 +308,7 @@ interface Store {
   dismiss: (id: number) => void;
   guard: <T>(fn: () => Promise<T>) => Promise<T | undefined>;
 
-  enterProject: (project: ProjectInfo) => Promise<void>;
+  enterProject: (project: ProjectInfo, starterDraft?: string) => Promise<void>;
   leaveProject: () => void;
   refreshProject: () => Promise<void>;
   refreshRuns: () => Promise<void>;
@@ -358,10 +360,10 @@ interface Store {
   clearQueue: () => Promise<boolean>;
   startRobustness: (runId: string, change: RobustnessChange) => Promise<void>;
   /** Patch, for real, the strongest sites an attribution patching run estimated. */
-  startVerification: (runId: string, top: number) => Promise<void>;
+  startVerification: (runId: string, top: number, dataset?: string, templates?: boolean, seen?: boolean | null, circuit?: import("../api/types").CircuitOptions) => Promise<void>;
   /** Run a run's spec again, exactly as it ran, and show the new run as it streams. When it
    * finishes, a notice says whether its per-prompt values match the original's exactly. */
-  rerunRun: (runId: string) => Promise<void>;
+  rerunRun: (runId: string, pipeline?: string[], microbatch?: number | null) => Promise<void>;
   /** Show a sweep in the sweep view. */
   openSweep: (id: string | null) => void;
   /** Queue a sweep's runs, then show the sweep. Returns whether it was queued. */
@@ -635,7 +637,7 @@ export const useStore = create<Store>((set, get) => ({
     }
   },
 
-  enterProject: async (project) => {
+  enterProject: async (project, starterDraft) => {
     if (get().project?.session_id === project.session_id) return;
     const seq = ++projectSeq;
     lastEdit = null;
@@ -696,7 +698,8 @@ export const useStore = create<Store>((set, get) => ({
     // This server's run, which streams here; one in another process doesn't.
     const running = runs.find((r) => r.status === "running" && !r.elsewhere);
     const finished = runs.find((r) => r.status === "finished");
-    const draft = runs.find((r) => r.status === "draft");
+    const draft = runs.find((r) => r.status === "draft" && r.id === starterDraft)
+      ?? runs.find((r) => r.status === "draft");
     if (running) set((s) => ({ live: { ...s.live, [running.id]: s.live[running.id] ?? emptyLive(running.id) } }));
     if (wanted?.compare && runOf(wanted.compare[0]) && runOf(wanted.compare[1])) set({ compareIds: wanted.compare });
     if (wanted?.sweep) set({ sweepId: wanted.sweep });
@@ -1056,24 +1059,25 @@ export const useStore = create<Store>((set, get) => ({
     await get().refreshRuns();
   },
 
-  startVerification: async (runId, top) => {
+  startVerification: async (runId, top, dataset, templates, seen, circuit) => {
     const seq = projectSeq;
-    const out = await get().guard(() => api.verify(runId, top));
+    const out = await get().guard(() => api.verify(runId, top, dataset, templates, seen, circuit));
     if (!out || seq !== projectSeq) return;
     get().applyJob(out.job);
     set((s) => ({
       pendingRunId: out.run_id,
       compareIds: [runId, out.run_id],
       compareMode: "side",
-      view: "compare",
+      view: circuit ? "results" : "compare",
+      ...(circuit ? { activeRunId: out.run_id, selection: null } : {}),
       live: { ...s.live, [out.run_id]: s.live[out.run_id] ?? emptyLive(out.run_id) },
     }));
     await get().refreshRuns();
   },
 
-  rerunRun: async (runId) => {
+  rerunRun: async (runId, pipeline, microbatch) => {
     const seq = projectSeq;
-    const out = await get().guard(() => api.rerun(runId));
+    const out = await get().guard(() => pipeline ? api.pipeline(runId, pipeline, microbatch) : api.rerun(runId));
     if (!out || seq !== projectSeq) return;
     openSeq += 1; // whatever was being opened gives way to the rerun
     get().applyJob(out.job);
@@ -1281,8 +1285,13 @@ export const useStore = create<Store>((set, get) => ({
         get().applyJob(job);
         if (job.status !== "running") {
           void get().refreshRuns();
-          if (job.status === "failed" && job.error) get().notify(job.error, "error");
-          if (job.kind === "load_model" && job.status === "finished") get().notify("Model loaded.");
+          // The model dialog says how loading went beside its buttons, so it isn't said again over it.
+          const said = job.kind === "load_model" && get().modelDialogOpen;
+          if (job.status === "failed" && job.error) {
+            if (said) set({ lastError: job.error });
+            else get().notify(job.error, "error");
+          }
+          if (job.kind === "load_model" && job.status === "finished" && !said) get().notify("Model loaded.");
           if (job.kind === "add_model" && job.status === "finished") get().notify(`${job.title.replace(/^Add /, "Added ")}. Choose it in Load a model.`);
           if (job.kind === "load_sae" && job.status === "finished") get().notify("SAE loaded. Measure its fit on these prompts before trusting its features.", "info", { persist: true });
           if (job.kind === "import_corpus" && job.status === "finished") get().notify(`Imported the corpus ${String(job.progress.corpus ?? "")}.`);
@@ -1519,10 +1528,10 @@ function formSent(ran: FormState): void {
 }
 
 /** The notice a finished rerun gives, as `logogram run` says it: whether its per-prompt values match
- * the run it reran exactly. A difference stays until dismissed, with the two runs' comparison a
+ * the run it reran exactly. A distributed replay says what it changed. A difference stays until dismissed, with the two runs' comparison a
  * click away. */
 export function reproductionNotice(found: Reproduction, original: string): [string, Notice["tone"], NoticeOptions] {
-  const text = `Rerun finished. ${found.text}`;
+  const text = `${found.change ? "Replay" : "Rerun"} finished. ${found.text}`;
   if (found.identical) return [text, "info", {}];
   const compare = () => {
     useStore.setState({ compareIds: [original, found.run_id], compareMode: "side" });

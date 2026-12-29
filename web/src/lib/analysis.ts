@@ -111,11 +111,19 @@ export function analysisContext(state: {
   return {
     options, n, error, errorTitle, metric, tokenMetric,
     key,
-    /** The baseline depends on the metric too. */
-    baselineKey: JSON.stringify([key, metric]),
+    /** What a baseline measured: the prompts by their hash (a run reads its own copy of them),
+     * the model as loaded (a spec may ask for "auto") and the metric. Fields are sorted, since a
+     * saved spec lists them in another order than the form. */
+    baselineKey: JSON.stringify([state.project?.session_id, options.dataset_sha256 ?? state.datasetPath, { ...options, model: mismatch ? model : loaded ?? model }, metric], sortedFields),
     metricError: metric ? null : "Choose which prompt's prediction the KL divergence is measured from (Experiment, Metric) to check the baseline with it.",
     label: `${spec ? "Selected run" : "Experiment form"} · ${options.chat_template ? (options.chat_template.kind === "user_turn" ? "chat template, person's message" : "chat template, start of the reply") : `BOS ${options.prepend_bos ? "on" : "off"}`} · ${options.limit === null ? "all prompts" : `first ${options.limit} prompts`} · batch ${options.batch_size}`,
   };
+}
+
+function sortedFields(_: string, value: unknown): unknown {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+    : value;
 }
 
 /** The options for a view that reads text of its own (Your text) or random tokens (the head

@@ -3,7 +3,7 @@
 A method can only be trusted as far as it finds what is there. Logogram comes with two small
 models whose circuits are known, because their weights were set by hand: learn the methods on a
 model whose answer you know, or check that a method finds what was built. The
-[README](../../README.md#toy-models) describes how the weights do it.
+[handbook](../handbook.md#toy-models) describes how the weights do it.
 
 | Toy | What is planted | Task |
 |---|---|---|

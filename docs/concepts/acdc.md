@@ -67,7 +67,7 @@ whose removal costs less than a thirtieth of it.
 
 The summary lists the circuit's edges, then the strongest of the edges removed, 2,000 at most.
 `edges.parquet` in the run's folder holds every edge, with `kept` and `step` (when it was tested,
-from 0); **Export** has them all as a CSV, `run.edges()` reads them in Python, and `run.circuit()`
+from 0); **More → Export every edge (CSV)** has them all, `run.edges()` reads them in Python, and `run.circuit()`
 returns the circuit: its edges with their changes, the threshold and rule, and its faithfulness.
 
 ## Where it can mislead

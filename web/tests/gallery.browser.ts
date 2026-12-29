@@ -96,7 +96,7 @@ test("a run's notes are read beside its result, and in its methods", async ({ pa
   await page.getByRole("button", { name: "Run", exact: true }).click();
   const notes = page.getByRole("main").locator("p").filter({ hasText: /^Notes Expect the heads/ });
   await expect(notes).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByRole("button", { name: "Export", exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "More", exact: true })).toBeVisible({ timeout: 60_000 });
   // Folded to a few lines, then shown in full.
   const toggle = page.getByRole("button", { name: "Show all notes", exact: true });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -106,10 +106,17 @@ test("a run's notes are read beside its result, and in its methods", async ({ pa
   expect((await notes.boundingBox())?.height ?? 0).toBeGreaterThan(folded);
   await expect(notes).toHaveText(`Notes ${expectation}`, { useInnerText: true });
   // The methods name them too.
-  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("menuitem", { name: "Download methods", exact: true }).click();
   const path = await (await download).path();
   expect(readFileSync(path, "utf8")).toContain(`Notes saved with the spec: ${expectation}`);
   expect(errors).toEqual([]);
+});
+
+test("the offline starter opens the head patching exercise and offers the toy model", async ({ page }) => {
+  await page.getByRole("button", { name: "All projects" }).click();
+  await page.getByRole("button", { name: "Open induction toy" }).click();
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Which heads restore the answer?");
+  await expect(page.getByText(/Load toy-induction from Local models/)).toBeVisible();
 });

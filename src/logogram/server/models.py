@@ -69,7 +69,14 @@ class ModelStatus(_Out):
 class JobInfo(_Out):
     id: str
     kind: Literal[
-        "load_model", "load_sae", "run", "add_model", "import_corpus", "train_sae", "train_lens"
+        "load_model",
+        "load_sae",
+        "run",
+        "add_model",
+        "import_corpus",
+        "train_sae",
+        "train_lens",
+        "cross_layer",
     ]
     title: str
     status: Literal["running", "finished", "failed", "cancelled"]
@@ -554,6 +561,10 @@ class TaskOut(_Out):
 class TaskDatasetCreated(DatasetCreated):
     # The metric that reads the dataset's answers.
     metric: str
+    # The seed the prompts were made with, and how many were left out for repeating the text of the
+    # dataset to avoid.
+    seed: int
+    left_out: int
 
 
 class TokenRow(_Out):
@@ -656,6 +667,30 @@ class AttentionData(_Out):
     n_average: int
     n_total: int
     length: int
+
+
+class HeadReadsColumn(_Out):
+    # "first", a label of the prompts, or "elsewhere".
+    key: str
+    label: bool
+    # The prompts it is averaged over.
+    n: int
+
+
+class HeadReads(_Out):
+    """What some heads read from one token, averaged over prompts (logogram.analysis.head_reads)."""
+
+    which: Literal["clean", "corrupt"]
+    query: str
+    heads: list[dict[str, int]]
+    columns: list[HeadReadsColumn]
+    # A row per head and a cell per column: the mean attention and its interval, or None where the
+    # column's token always comes after the one the heads read from.
+    cells: list[list[dict[str, float | None] | None]]
+    first_token: str | None
+    n: int
+    n_total: int
+    ci: float
 
 
 class HeadKindScores(_Out):
@@ -965,6 +1000,8 @@ class Reproduction(_Out):
     original_rows: int
     # The largest change in a per-prompt value; None when the rows differ.
     largest: float | None
+    # What a replay changed on purpose, in words; None for a rerun of the same spec.
+    change: str | None = None
     text: str
 
 
@@ -1081,6 +1118,37 @@ class SiteDetail(_Out):
     dataset_available: bool
 
 
+class PromptGroup(_Out):
+    """The prompts that share a value of a meta field, and their mean at each site."""
+
+    name: str
+    n: int
+    # Their mean clean minus corrupt score; None where the run reads one side alone.
+    gap: float | None
+    means: list[dict[str, float | None]]
+
+
+class PromptField(_Out):
+    name: str
+    # Each prompt's value, in the order of the prompts.
+    values: list[str]
+    groups: list[PromptGroup]
+
+
+class EffectsByPrompt(_Out):
+    """The per-prompt values behind a run's strongest sites (logogram.runs.effects_by_prompt)."""
+
+    run_id: str
+    value: Literal["effect", "delta"]
+    sites: list[SiteSummary]
+    prompts: list[int]
+    # A row per site and a column per prompt.
+    values: list[list[float | None]]
+    gaps: list[float | None]
+    fields: list[PromptField]
+    dataset_available: bool
+
+
 class ComparisonChange(_Out):
     label: str
     kind: str
@@ -1149,6 +1217,26 @@ class Comparison(_Out):
     # A run that stopped early: what it kept (only the sites both runs have are compared).
     partial_a: PartialRun | None = None
     partial_b: PartialRun | None = None
+
+
+class DirectTotalPoint(_Out):
+    layer: int
+    head: int
+    label: str
+    direct: dict[str, float | None]
+    total: dict[str, float | None]
+
+
+class DirectAgainstTotal(_Out):
+    """Each head's direct effect beside its total effect (logogram.compare.direct_against_total)."""
+
+    # The run each measure comes from.
+    direct: str
+    total: str
+    points: list[DirectTotalPoint]
+    n_prompts: int
+    direct_ci: float
+    total_ci: float
 
 
 class EnvironmentOut(_Out):
@@ -1285,12 +1373,13 @@ class SweepSite(_Out):
     missing: list[int]
     # Where its intervals exclude zero: at every value that measured it, at some, or at none.
     excludes_zero: Literal["every", "some", "none"]
-    verdict: Literal["holds", "size", "sign", "unknown"]
+    verdict: Literal["holds", "size", "sign", "uncertain", "unknown"]
     text: str
 
 
 class SweepCounts(_Out):
     holds: int
+    uncertain: int
     size: int
     sign: int
     unknown: int

@@ -1,3 +1,4 @@
+import { baselineWarning } from "./thresholds";
 import type { RunDetail } from "../api/types";
 import { divergingScale, inkScale, niceBound, SCALE_FLOOR, textOn } from "./color";
 import { chatTemplateText, experimentText, measureWords, scopeText } from "./spec";
@@ -22,7 +23,8 @@ export async function exportFigure(run: RunDetail, metric: "effect" | "delta", u
   const partial = summary.partial ?? null;
   const cell = 44;
   const left = 210;
-  const top = 190;
+  const warning = baselineWarning(summary.warnings);
+  const top = warning ? 216 : 190;
   const width = Math.max(960, left + layout.cols.length * cell + 32);
   const bottom = top + layout.rows.length * cell + 170;
   const height = bottom + (partial ? 25 : 0);
@@ -49,6 +51,10 @@ export async function exportFigure(run: RunDetail, metric: "effect" | "delta", u
   ctx.fillText(`${model.id}${files} · ${model.dtype} · n = ${summary.n_prompts}`, 28, 88, width - 56);
   const words = measureWords(run.spec.experiment, summary.metric);
   ctx.fillText(`${layout.row_title} × ${layout.col_title} · ${metric === "effect" ? words.effect : words.delta} · mean over prompts`, 28, 110, width - 56);
+  if (warning) {
+    ctx.font = `600 14px ${font}`;
+    ctx.fillText(warning, 28, 134, width - 56);
+  }
   // A probe's held-out accuracy isn't an effect: it is drawn in ink, from 0 to 1.
   const accuracy = summary.measure === "probe";
   const bound = accuracy || (unit && metric === "effect") ? 1 : niceBound(sites.map((s) => s[metric].mean), SCALE_FLOOR[metric]);

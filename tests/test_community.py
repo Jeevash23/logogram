@@ -187,12 +187,14 @@ def shell_commands(text: str) -> list[list[str]]:
     return commands
 
 
-@pytest.mark.parametrize("document", ["README.md", "CONTRIBUTING.md", "SECURITY.md"])
+@pytest.mark.parametrize(
+    "document", ["README.md", "docs/handbook.md", "CONTRIBUTING.md", "SECURITY.md"]
+)
 def test_every_logogram_command_in_the_docs_exists(document):
     """Each command and option the documents give is one Logogram has (checked with --help, so
     nothing runs)."""
     commands = shell_commands((ROOT / document).read_text(encoding="utf-8"))
-    if document == "README.md":
+    if document in ("README.md", "docs/handbook.md"):
         assert ["--no-browser", "--forwarded-port", "9000"] in commands
         assert ["--no-browser"] in commands and ["doctor"] in commands
     for args in commands:
@@ -265,7 +267,9 @@ MESSAGES = [
 
 
 def test_troubleshooting_quotes_the_messages_the_code_shows():
-    guide = section("Troubleshooting")
+    assert "docs/handbook.md#troubleshooting" in section("Troubleshooting")
+    handbook = (ROOT / "docs" / "handbook.md").read_text(encoding="utf-8")
+    guide = " ".join(handbook.split("## Troubleshooting\n")[1].split("## Development")[0].split())
     sources = [
         _source(p)
         for folder in (ROOT / "src" / "logogram", ROOT / "web" / "src")
@@ -273,5 +277,5 @@ def test_troubleshooting_quotes_the_messages_the_code_shows():
         if p.suffix in (".py", ".ts", ".tsx") and "web_dist" not in p.parts
     ]
     for message in MESSAGES:
-        assert message in guide, f"not in the README: {message}"
+        assert message in guide, f"not in the handbook: {message}"
         assert any(message in s for s in sources), f"not in the code: {message}"

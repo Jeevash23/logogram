@@ -42,7 +42,7 @@ const dataset = (records: PromptRecord[], continuations?: number[]): DatasetDeta
 test("the default form builds a version 3 spec that states every choice", () => {
   const spec = built(form());
   expect(spec).toEqual({
-    logogram_spec: 5,
+    logogram_spec: 7,
     name: "Patch clean→corrupt · layer × head",
     notes: "",
     model: { id: "tiny-gpt2", source: "hub", revision: "test", sha256: null, dtype: "float32", device: "cpu", process_weights: true },
@@ -129,13 +129,13 @@ test("the controls are stated in the spec: a gate, a crossed bootstrap, donors b
   expect(plain.statistics.cross).toBeNull();
 
   // A gate asks for something, within its bounds; a probe reads no output to check.
-  const gate = { min_correct: 0.9, min_gap: null };
+  const gate = { min_correct: 0.9, min_gap: null, gap_direction: "absolute" as const };
   expect(built(form({ gate }), { facts }).gate).toEqual(gate);
   expect(formFromSpec(built(form({ gate }), { facts })).gate).toEqual(gate);
   expect(refused(form({ gate: { min_correct: null, min_gap: null } }), { facts })).toContain("asks for nothing yet");
   expect(refused(form({ gate: { min_correct: 1.2, min_gap: null } }), { facts })).toContain("at most 100%");
   expect(refused(form({ gate: { min_correct: null, min_gap: 0 } }), { facts })).toContain("above 0");
-  expect(gateText({ min_correct: 0.9, min_gap: 1.5 })).toBe("the answer preferred on at least 90% of the clean prompts and a mean clean–corrupt gap of at least 1.5");
+  expect(gateText({ min_correct: 0.9, min_gap: 1.5 })).toBe("the answer preferred on at least 90% of the clean prompts and an absolute mean clean–corrupt gap of at least 1.5");
 
   // A second field is crossed with the first, and read only beside one.
   const crossed = built(form({ cluster: "template", cross: "pattern" }), { facts });

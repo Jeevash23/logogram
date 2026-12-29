@@ -20,6 +20,22 @@ by themselves.
   the runs ran on different devices or library versions, which can move results in the last
   digits.
 
+## Direct against total effect
+
+Choose a [direct attribution](../concepts/direct-logit-attribution.md) of every head and a run that
+patches or ablates every head, on the same model and the same prompts. Compare then draws one dot
+per head. Its total effect is across, and its direct effect is up. The ten strongest on either
+measure are named, with their intervals. Both runs need the same prompts read with the same
+tokenization settings. If one stopped early or read them another way, the page says so.
+
+* A head with a total effect and no direct effect works through later parts of the model.
+* A head with a large direct effect and a small total effect writes into the answer, but replacing
+  it changes little. Later parts of the model may make up for it. The chart doesn't show which.
+
+The two are different measures with different denominators, so the chart has no line where they
+would be equal, and Logogram computes no difference between them. The arrow keys move between heads,
+and the chosen head is ringed on the chart and on both maps.
+
 ## What the numbers mean
 
 * **Rank correlation** (Spearman) of the two runs' mean effects over the sites both measured.

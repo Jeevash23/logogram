@@ -109,7 +109,7 @@ def test_gates_are_checked(spec_factory):
     del old["gate"]
     del old["statistics"]["cross"]
     spec = Spec.model_validate(old)
-    assert spec.logogram_spec == 5 and spec.gate is None and spec.statistics.cross is None
+    assert spec.logogram_spec == 7 and spec.gate is None and spec.statistics.cross is None
     assert spec.upgraded_fields == []
 
 
@@ -388,3 +388,24 @@ def test_random_sets_are_checked(tiny_backend, spec_factory):
     # The rows of a scope with random sets need the model's shape.
     with pytest.raises(ScopeError, match="loaded model"):
         set_rows(by_model.scope)
+
+
+def test_directional_gate_and_v5_migration(spec_factory):
+    from logogram.engine import Baselines, check_gate
+    from logogram.spec import Spec
+
+    x = np.ones(6)
+    b = Baselines(x, 3 * x, x / 2, x * 0.7, x, 3 * x)
+    raw = spec_factory().model_dump()
+    raw.update(logogram_spec=5, gate={"min_correct": 0.9, "min_gap": 1})
+    legacy = Spec.model_validate(raw)
+    assert legacy.gate.gap_direction == "absolute"
+    check_gate(legacy, b)
+    raw["logogram_spec"] = 7
+    with pytest.raises(ValueError, match="gap_direction"):
+        Spec.model_validate(raw)
+    raw["gate"]["gap_direction"] = "clean_higher"
+    with pytest.raises(GateError, match=r"-2\.000"):
+        check_gate(Spec.model_validate(raw), b)
+    raw["gate"]["gap_direction"] = "corrupt_higher"
+    check_gate(Spec.model_validate(raw), b)

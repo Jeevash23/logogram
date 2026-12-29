@@ -58,7 +58,7 @@ test("a run that stops early shows the layers that finished, and nothing for the
   await expect(main.getByText("This run was cancelled before it finished")).toBeVisible();
   await expect(main.getByText(kept, { exact: true })).toBeVisible();
   await expect(main.getByRole("list", { name: "What this run doesn't keep" })).toContainText("q-values are left out");
-  await expect(main.getByRole("button", { name: "Export" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "More", exact: true })).toBeVisible();
   await expect(main.getByRole("button", { name: "Check robustness" })).toHaveCount(0);
   // Layer 0's heads have values; layer 1's weren't measured, and nothing is drawn for them.
   await main.getByText("View values as a table").first().click();
