@@ -1,7 +1,7 @@
 """Replay native decoder subtractions with stock GPT-2 hooks on a new IOI template.
 
-Run with the IOI example's prompt-1 checkpoint (32 features, two active, 100
-steps, seed 42, 31 fitting prompts). The 16 prompts share a template. Each
+Run with the checkpoint that holds out prompt 0 of the IOI example (32 features,
+two active, 100 steps, seed 42, 31 fitting prompts). The 16 prompts share a template. Each
 prompt selects its own highest absolute direct contribution.
 """
 
@@ -60,7 +60,7 @@ def measure(checkpoint, parent):
         )
         meta = graph["metadata"]
         if meta["fit_dataset_sha256"] != base.dataset.sha256 or meta["fit_excluded_index"] != 0:
-            raise ValueError("Use the prompt-1 IOI checkpoint.")
+            raise ValueError("Use the IOI checkpoint that holds out prompt 0.")
         probe = meta["intervention"]
         chosen = next(n for n in graph["nodes"] if n["node_id"] == probe["node"])
         layer, pos, f = int(chosen["layer"]), chosen["ctx_idx"], chosen["feature"]
@@ -107,7 +107,7 @@ def measure(checkpoint, parent):
             raise ValueError("Stock replay exceeded the 0.001 logit tolerance.")
         rows.append(
             dict(
-                prompt=i + 1,
+                prompt=i,
                 **probe,
                 baseline=meta["logit_gap"],
                 stock_baseline=gap,

@@ -113,7 +113,7 @@ path in place of graph.safetensors.
 python scripts/check_cross_layer.py graph.safetensors
 ```
 
-The first script generates 16 new IOI prompts with seed 457 on the
+The script generates 16 new IOI prompts with seed 457 on the
 reached template. For each it selects a fresh strongest direct feature,
 recomputes its activation on the original Transformers model, then uses
 MLP hooks to subtract the decoder writes. The maximum discrepancy between
