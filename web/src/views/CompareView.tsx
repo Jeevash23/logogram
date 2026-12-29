@@ -6,7 +6,7 @@ import { Heatmap, type Axis } from "../components/Heatmap/Heatmap";
 import { ScaleBar } from "../components/Heatmap/ScaleBar";
 import { Button, Callout, Empty, Field, Progress, Segmented, Select } from "../components/ui";
 import { divergingScale, niceBound, SCALE_FLOOR, type ColorScale, type ResolvedTheme } from "../lib/color";
-import { differenceCaption, sharedScaleLabel } from "../lib/comparison";
+import { checkOf, checkWords, differenceCaption, sharedScaleLabel, type Check } from "../lib/comparison";
 import { differenceText } from "../lib/environment";
 import { ci, count, num, pct, signed } from "../lib/format";
 import { pickerGroups, runTitle } from "../lib/runs";
@@ -98,8 +98,9 @@ export function CompareView() {
   const titleA = titleOf(aId, da);
   const titleB = titleOf(bId, db);
   const robust = db?.manifest?.derived_from?.kind === "robustness" && db.manifest.derived_from.run === aId;
-  // B patches, for real, the strongest sites that A (attribution patching) estimated.
-  const verification = db?.manifest?.derived_from?.kind === "verification" && db.manifest.derived_from.run === aId;
+  // B patches, for real, the strongest sites of A: on the same prompts to check A's estimates, or on others.
+  const check = da && db?.manifest?.derived_from?.kind === "verification" && db.manifest.derived_from.run === aId ? checkOf(da.spec, db.spec) : null;
+  const words = check && da ? checkWords(check, da.spec) : null;
   const bLive = liveB;
   // What each run's values are: a share of the logit difference isn't a normalized effect.
   const effectA = measureWords(da?.spec.experiment, da?.summary?.metric).effect;
@@ -154,8 +155,8 @@ export function CompareView() {
       <div className={s.head}>
         <div className={s.titleBlock}>
           <h1 className={s.title}>
-            {verification
-              ? "Estimates checked by patching"
+            {words
+              ? words.title
               : robust
                 ? "Robustness check"
                 : da && db
@@ -165,10 +166,8 @@ export function CompareView() {
                   : "Two runs side by side"}
           </h1>
           <p className={s.subtitle}>
-            {verification && layout?.kind === "edges"
-              ? "A estimates every edge to first order; B path-patches the strongest of them, one at a time. Where they disagree, the estimate is flagged."
-              : verification
-              ? "A estimates every site to first order; B patches the strongest of them for real. Where they disagree, the estimate is flagged."
+            {words
+              ? words.subtitle
               : robust
                 ? "The same sweep rerun with one methodological choice changed. Conclusions that change are flagged on the map."
                 : "Two runs over the same sites, for example the same sweep on two datasets or on two models of the same architecture."}
@@ -263,9 +262,9 @@ export function CompareView() {
         </Callout>
       )}
 
-      {comparison && <Verdict comparison={comparison} robust={robust} verification={verification} />}
+      {comparison && <Verdict comparison={comparison} robust={robust} check={check} />}
 
-      {verification && layout?.kind === "edges" && aId && (
+      {check === "edges" && aId && (
         <EdgeVerificationPanel
           runId={aId}
           ciLevel={Math.round((da?.summary?.statistics.ci ?? 0.95) * 100)}
@@ -507,7 +506,7 @@ function ComparePanel({
   );
 }
 
-function Verdict({ comparison, robust, verification }: { comparison: Comparison; robust: boolean; verification: boolean }) {
+function Verdict({ comparison, robust, check }: { comparison: Comparison; robust: boolean; check: Check | null }) {
   const rho = comparison.spearman;
   const k = comparison.top_k;
   const overlap = comparison.top_overlap;
@@ -543,7 +542,14 @@ function Verdict({ comparison, robust, verification }: { comparison: Comparison;
           : "These runs measured different prompts (or the dataset isn't pinned), so their effects can't be paired prompt by prompt; only their separate intervals are compared."}
       </p>
       <p className={s.sentence}>
-        {verification ? (
+        {check === "fresh" ? (
+          <>
+            <strong>
+              {comparison.n_sign_changes === 0 ? "No effect changes sign on the other prompts." : `${count(comparison.n_sign_changes)} effect${comparison.n_sign_changes === 1 ? " changes" : "s change"} sign on the other prompts.`}
+            </strong>{" "}
+            {comparison.n_sign_changes === 0 ? "This counts the heads whose intervals exclude zero in both runs." : "Both intervals exclude zero. They are listed below."}
+          </>
+        ) : check ? (
           comparison.n_sign_changes === 0 ? (
             <>
               <strong>No estimate has the wrong sign.</strong> Where both are confident, patching agrees with the estimate's

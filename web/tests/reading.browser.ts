@@ -116,6 +116,10 @@ test("a finding is tested on fresh prompts from a project with one dataset", asy
     await expect(dialog.getByLabel("Have you seen results on the confirmation prompts?")).toHaveValue("unknown");
     await dialog.getByRole("button", { name: "Patch frozen heads" }).click();
     await expect(page.getByRole("contentinfo")).toContainText("fresh prompts” finished.", { timeout: 60_000 });
+    // Run A patched its heads too, so nothing here is called an estimate.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("The strongest heads on other prompts");
+    await expect(page.getByText(/^(No|\d+) effects? changes? sign on the other prompts\./)).toBeVisible();
+    await expect(page.getByRole("main").getByText(/estimate/i)).toHaveCount(0);
   } finally {
     await page.request.post("/api/projects/open", { data: { path: state.project.path }, headers });
   }
