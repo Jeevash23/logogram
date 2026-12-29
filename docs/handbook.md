@@ -196,8 +196,8 @@ The workbench has three workspaces, described view by view in [the workbench](wo
   notes.
 
 ![A run's results in the Evidence workspace: GPT-2 small's 144 heads patched on the IOI prompts,
-their effects as a heatmap and a strip of means, the strongest effects with their intervals, and
-the inspector's per-prompt evidence for L9 H9](images/results.png)
+their effects as a heatmap and a strip of means, the largest effects with their intervals, and
+the inspector's evidence for L9 H9](images/results.png)
 
 ## Command line
 
