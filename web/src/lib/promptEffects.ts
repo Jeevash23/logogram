@@ -72,12 +72,20 @@ export function promptValue(data: EffectsByPrompt, order: PromptOrder, row: numb
   return field?.groups[col.mean ?? 0]?.means[row].mean ?? undefined;
 }
 
+/** The values the map draws: every prompt's, or only the means where the prompts are too many. The
+ * scale is theirs, since values nobody sees would leave the means pale. */
+export function drawnValues(data: EffectsByPrompt, order: PromptOrder, cols: PromptColumn[]): (number | null)[][] {
+  if (data.prompts.length <= PROMPTS_DRAWN) return data.values;
+  return data.sites.map((_, row) => cols.map((c) => promptValue(data, order, row, c) ?? null));
+}
+
 /** The end of the color scale: a round number at or above the largest value, unless a few values are
  * so far out that they would leave the rest without color. Those are counted, so it can be said. */
 export function promptBound(values: (number | null)[][], floor: number): { bound: number; beyond: number } {
   const sizes = values.flat().flatMap((v) => (v === null ? [] : [Math.abs(v)])).sort((a, b) => a - b);
   if (sizes.length === 0) return { bound: niceBound([], floor), beyond: 0 };
-  const usual = sizes[Math.floor(0.95 * (sizes.length - 1))];
+  // Up to twenty values this is the largest: one in so few isn't a rare one.
+  const usual = sizes[Math.ceil(0.95 * (sizes.length - 1))];
   const largest = sizes[sizes.length - 1];
   const bound = niceBound([largest > 4 * usual ? Math.max(usual, floor) : largest], floor);
   return { bound, beyond: beyondBound(values, bound) };

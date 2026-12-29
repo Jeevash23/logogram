@@ -114,8 +114,10 @@ circuit. Open the GPT-2 examples to investigate a trained model.
   mean a row each and every prompt a column, so an effect carried by one kind of prompt shows.
   **Prompts by** groups the prompts by a field of their `meta`, such as the template, with each
   group's mean, interval and clean minus corrupt gap. It can also order them by that gap or by their
-  number. A group of fewer than five prompts has no interval. Group means are read after the fact, so they describe these prompts and test nothing.
-  Choosing a cell opens that site and that prompt.
+  number. A group of fewer than five prompts (or clusters, for a run that resamples them) has no
+  interval. Group means are read after the fact, so they describe these prompts and test nothing.
+  With more than 400 prompts only the means are drawn. Choosing a cell opens that site and that
+  prompt.
   For a sweep of heads, **What the strongest heads read** gives the mean attention of the ten
   strongest from the last token to the first token and to each position labelled in the prompts,
   with intervals, beside each head's effect. **From** reads them from a labelled token instead, for

@@ -7,7 +7,7 @@ import { ScaleBar } from "../components/Heatmap/ScaleBar";
 import { Select, Spinner } from "../components/ui";
 import { divergingScale, SCALE_FLOOR, type ResolvedTheme } from "../lib/color";
 import { ci, count, num, plural, signed } from "../lib/format";
-import { arrangePrompts, beyondBound, promptBound, promptOrders, promptValue, PROMPTS_DRAWN, type PromptOrder } from "../lib/promptEffects";
+import { arrangePrompts, beyondBound, drawnValues, promptBound, promptOrders, promptValue, PROMPTS_DRAWN, type PromptOrder } from "../lib/promptEffects";
 import { findSite, selectionOfSite } from "../lib/sites";
 import { useStore } from "../store/app";
 import s from "./views.module.css";
@@ -55,9 +55,11 @@ export function PromptEffects({ runId, value, effectLabel, short, theme, ciLevel
   const arranged = useMemo(() => (shown ? arrangePrompts(shown, by) : null), [shown, by]);
   const rows: Axis[] = useMemo(() => shown?.sites.map((x) => ({ key: String(x.index), label: x.label })) ?? [], [shown]);
   const scale = useMemo(() => {
-    if (!shown) return { bound: 1, beyond: 0 };
-    return unit && shown.value === "effect" ? { bound: 1, beyond: beyondBound(shown.values, 1) } : promptBound(shown.values, SCALE_FLOOR[shown.value]);
-  }, [shown, unit]);
+    if (!shown || !arranged) return { bound: 1, beyond: 0, of: 0 };
+    const drawn = drawnValues(shown, by, arranged.cols);
+    const of = drawn.flat().filter((v) => v !== null).length;
+    return unit && shown.value === "effect" ? { bound: 1, beyond: beyondBound(drawn, 1), of } : { ...promptBound(drawn, SCALE_FLOOR[shown.value]), of };
+  }, [shown, arranged, by, unit]);
   const color = useMemo(() => divergingScale(scale.bound, theme), [scale.bound, theme]);
   const cell = useCallback((r: number, c: number) => (shown && arranged ? promptValue(shown, by, r, arranged.cols[c]) : undefined), [shown, arranged, by]);
   const choose = useCallback((r: number, c: number) => {
@@ -120,7 +122,7 @@ export function PromptEffects({ runId, value, effectLabel, short, theme, ciLevel
         format={num}
         ariaLabel="Effects by prompt"
       />
-      {scale.beyond > 0 && <p className={s.small}>{plural(scale.beyond, "value")} of {count(shown.values.length * all)} {scale.beyond === 1 ? "lies" : "lie"} beyond the ends of the scale and {scale.beyond === 1 ? "has" : "have"} the end color.</p>}
+      {scale.beyond > 0 && <p className={s.small}>{plural(scale.beyond, "value")} of {count(scale.of)} {scale.beyond === 1 ? "lies" : "lie"} beyond the ends of the scale and {scale.beyond === 1 ? "has" : "have"} the end color.</p>}
       {all > PROMPTS_DRAWN && <p className={s.small}>{count(all)} prompts are too many to draw one by one. The means are over all of them.</p>}
       {!shown.dataset_available && <p className={s.small}>This run&rsquo;s prompts are gone or have changed since it ran, so they can&rsquo;t be put in groups.</p>}
       {field && <GroupTable site={shown.sites[Math.max(0, chosen)]} row={Math.max(0, chosen)} field={field} effectLabel={effectLabel} short={short} ciLevel={ciLevel} />}
@@ -170,7 +172,7 @@ function GroupTable({ site, row, field, effectLabel, short, ciLevel }: {
             <td className={p.number}>{count(g.n)}</td>
             {gaps && <td className={p.number}>{signed(g.gap)}</td>}
             <td className={p.number}>{signed(g.means[row].mean)}</td>
-            <td className={p.number}>{g.means[row].lo === null ? "too few" : ci(g.means[row].lo, g.means[row].hi)}</td>
+            <td className={p.number}>{g.means[row].lo === null ? "none" : ci(g.means[row].lo, g.means[row].hi)}</td>
           </tr>
         ))}
       </tbody>
