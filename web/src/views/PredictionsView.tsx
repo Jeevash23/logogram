@@ -174,7 +174,7 @@ function PredictionTrace({ data, selectedLayer }: { data: PredictionReport; sele
     <div className={p.traceControls}>
       <Segmented label="What the chart shows" value={traced} onChange={setTraced} options={[{ value: "logit_diff", label: "Logit difference" }, { value: "probability", label: "Probability" }]} />
       <div className={p.legend}>{difference
-        ? <span>{answer} − {distractor}, in logits. Above zero the layer favors {answer}.</span>
+        ? <span>{answer} − {distractor}, in logits. Above zero the layer has {answer} ahead of {distractor}.</span>
         : <><span><i />Answer · {answer}</span><span><i className={p.dashed} />Distractor · {distractor}</span></>}</div>
     </div>
     <canvas ref={canvas} role="img" aria-label={`${difference ? "Logit difference between answer and distractor" : "Projected answer and distractor probability"} by layer. Exact values and layer selection are in the table below.`} />

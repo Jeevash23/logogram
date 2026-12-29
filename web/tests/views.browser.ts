@@ -187,7 +187,7 @@ test("layer predictions are drawn as a logit difference, or as probabilities", a
   await page.getByRole("button", { name: "Measure predictions", exact: true }).click();
   const difference = page.getByRole("img", { name: /^Logit difference between answer and distractor by layer/ });
   await expect(difference).toBeVisible();
-  await expect(page.getByText(/, in logits\. Above zero the layer favors /)).toBeVisible();
+  await expect(page.getByText(/, in logits\. Above zero the layer has .+ ahead of /)).toBeVisible();
   const chart = page.getByRole("radiogroup", { name: "What the chart shows" }).or(page.getByRole("group", { name: "What the chart shows" }));
   await chart.getByText("Probability", { exact: true }).click();
   await expect(page.getByRole("img", { name: /^Projected answer and distractor probability by layer/ })).toBeVisible();
