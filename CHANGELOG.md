@@ -56,6 +56,15 @@ runs that can be packed up and passed on. Specs are version 7.
 - The README is shorter. What it held is now in the [handbook](docs/handbook.md).
 - Large faithfulness curves use less memory.
 
+### Fixed
+
+- A baseline checked in Configure stays checked once a run opens its own copy of the prompts. The
+  four-step guide is hidden while a run is going.
+- Compare says when two runs cover the same components at different positions, where it said they
+  share no sites. Each side is labelled with its own measure.
+- Offline, a cached model whose files are links to a drive that isn't plugged in says so, where it
+  said the model has no safetensors weights.
+
 ## 0.8.0 (2026-11-26)
 
 Controls a result is read against: a gate on the baseline, random sets of the same size beside a
