@@ -79,6 +79,7 @@ from logogram.spec import (
     PredictionSettings,
     Scope,
     Spec,
+    invalid_text,
     read_chat_template,
     reads_continuations,
 )
@@ -796,9 +797,7 @@ def create_app(
 
     @app.exception_handler(ValidationError)
     async def _invalid(_: Request, exc: ValidationError) -> JSONResponse:
-        first = exc.errors()[0]
-        where = ".".join(str(p) for p in first["loc"])
-        return JSONResponse({"error": f"{where}: {first['msg']}"}, status_code=400)
+        return JSONResponse({"error": invalid_text(exc)}, status_code=400)
 
     def releases_memory(endpoint: Callable[..., Any]) -> Callable[..., Any]:
         """An analysis endpoint that, when it runs out of memory (on the GPU, or in the CPU's

@@ -14,7 +14,7 @@ from pydantic import ValidationError
 
 from logogram.project import Project
 from logogram.runner import run_spec, scrub_paths
-from logogram.spec import SPEC_VERSION, Spec, upgrade_v1, upgrade_v2
+from logogram.spec import SPEC_VERSION, Spec, invalid_text, upgrade_v1, upgrade_v2
 
 MODEL = {
     "id": "tiny-gpt2",
@@ -299,6 +299,10 @@ def test_a_spec_of_a_newer_version_says_to_update(tmp_path):
     with pytest.raises(ValueError) as refused:
         Spec.from_path(newer)
     assert str(refused.value) == says
+    # So does the server, which gets a spec as data.
+    with pytest.raises(ValidationError) as sent:
+        Spec.model_validate(json.loads(newer.read_text()))
+    assert invalid_text(sent.value) == says
     # The history says the same, and doesn't suggest deleting a run that is fine.
     project = Project.create(tmp_path / "projects", "Newer")
     folder = project.root / "experiments" / "newer"

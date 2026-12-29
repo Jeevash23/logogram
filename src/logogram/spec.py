@@ -1770,6 +1770,15 @@ class NewerSpecError(ValueError):
     """A spec of a version this Logogram doesn't know; the message says so."""
 
 
+def invalid_text(exc: ValidationError) -> str:
+    """What is wrong with data that doesn't validate, in words: where, unless it is the whole of
+    it, and why."""
+    first = exc.errors()[0]
+    where = ".".join(str(p) for p in first["loc"])
+    says = first["msg"].removeprefix("Value error, ")
+    return f"{where}: {says}" if where else says
+
+
 class Spec(_Strict):
     """An experiment: what runs, on which model and prompts, and how its numbers are measured."""
 
