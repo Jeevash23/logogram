@@ -14,5 +14,5 @@ test("the difference of a site says why it is missing", () => {
 
 test("a shared scale names each run's own measure when they differ", () => {
   expect(sharedScaleLabel("Normalized effect", "Normalized effect")).toBe("Normalized effect (shared scale)");
-  expect(sharedScaleLabel("Normalized effect", "Share of logit diff")).toBe("A normalized effect · B share of logit diff (shared scale)");
+  expect(sharedScaleLabel("Normalized effect", "Share of logit diff")).toBe("A: normalized effect · B: share of logit diff (shared scale)");
 });

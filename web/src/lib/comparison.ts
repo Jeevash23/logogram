@@ -14,5 +14,5 @@ export function differenceCaption(
 
 /** The name of a scale both runs share: their measure, or each run's own when they differ. */
 export function sharedScaleLabel(a: string, b: string): string {
-  return a === b ? `${a} (shared scale)` : `A ${a.toLowerCase()} · B ${b.toLowerCase()} (shared scale)`;
+  return a === b ? `${a} (shared scale)` : `A: ${a.toLowerCase()} · B: ${b.toLowerCase()} (shared scale)`;
 }
