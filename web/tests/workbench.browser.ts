@@ -193,10 +193,22 @@ test("project changes clear the other tab and reject its stale writes", async ({
   await page.getByRole("button", { name: "Step 3 of 4 Check the baseline", exact: true }).click();
   await page.getByRole("button", { name: "Check the baseline", exact: true }).click();
   await expect(page.getByText("Clean logit diff", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Step 4 of 4 Run the experiment", exact: true }).click();
+  const last = page.getByRole("button", { name: "Step 4 of 4 Run the experiment", exact: true });
+  await last.click();
+  // No step is next while a run goes on, and the baseline stays checked after it.
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  await name.fill("Held run");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.locator("footer")).toContainText("“Held run”");
+  await expect(page.getByRole("button", { name: /^Step \d of 4/ })).toHaveCount(0);
+  await page.request.post("/api/jobs/cancel", { headers: ORIGIN });
+  await last.click();
+  await name.fill("Heads");
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByRole("button", { name: "Export", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Saved prompts of this run/ })).toBeVisible();
+  await page.getByRole("button", { name: "Experiment", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Ready to run" })).toContainText("Checked:");
   await second.close();
 });
 
