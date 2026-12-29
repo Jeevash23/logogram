@@ -94,7 +94,7 @@ test("choosing a metric and running names the run's values by it", async ({ page
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByRole("radiogroup", { name: "Result values" }).getByRole("radio", { name: "Δ log-prob diff" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("log-probability difference, normalized by the dataset gap")).toBeVisible();
-  await expect(page.getByText("Clean log-prob diff", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText(/log-prob diff [+−]?\d+\.\d+ clean, [+−]?\d+\.\d+ corrupt, gap −0\.62/)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

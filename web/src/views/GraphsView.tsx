@@ -81,16 +81,15 @@ export function GraphsView() {
     </div>
   );
 
-  if (opened) {
-    return (
-      <div className={s.view}>
-        {status}
-        {error && <Callout tone="error">{error}</Callout>}
-        <OpenGraph key={request.current} graph={opened.graph} file={opened.file} onClose={close} />
-      </div>
-    );
-  }
-  return (
+  // Kept while a graph is open, so the next one starts from the same run and settings.
+  const dialog = <BuildDialog open={building} onOpenChange={setBuilding} saved={saved ?? []} />;
+  const page = opened ? (
+    <div className={s.view}>
+      {status}
+      {error && <Callout tone="error">{error}</Callout>}
+      <OpenGraph key={request.current} graph={opened.graph} file={opened.file} onClose={close} />
+    </div>
+  ) : (
     <div className={s.view}>
       <div className={s.head}>
         <div className={s.titleBlock}>
@@ -138,9 +137,9 @@ export function GraphsView() {
         </Empty>
       )}
       <p className={s.small}>Opening a file runs no model and saves nothing. Treat the attributions in it as hypotheses.</p>
-      <BuildDialog open={building} onOpenChange={setBuilding} saved={saved ?? []} />
     </div>
   );
+  return <>{page}{dialog}</>;
 }
 
 const FIELDS = [
