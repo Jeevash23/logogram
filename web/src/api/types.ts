@@ -916,7 +916,7 @@ export type ChatTemplateSpec =
   | { kind: "user_turn"; system: string | null }
   | { kind: "assistant_prefix"; system: string | null; user: string };
 
-/** A version 6 spec: every choice that can change a number is stated. A probe has no metric. */
+/** A version 7 spec: every choice that can change a number is stated. A probe has no metric. */
 export interface Spec {
   logogram_spec: 7;
   name: string;

@@ -4,33 +4,57 @@ What changed in each version of Logogram.
 
 ## Unreleased
 
-- Spec 7 freezes edge identities and endpoints before joint interventions. Test selected
-  heads and edges on new prompts with reproducible random controls. Whole graphs flag
-  disconnected selections. Large mask sets can be rebuilt one at a time.
-- Spec 6 preserves discovery rank and reporting rows when verifying split SAE runs.
-  Older gates use absolute gaps. New gates can require either signed direction.
-- Head sweeps can freeze their strongest heads and patch them on disjoint text through
-  the app, Python or `logogram verify --dataset`. Require disjoint template IDs and record
-  earlier exposure to results. The IOI guide includes a worked example with matched
-  controls and a second corruption, plus a direct Transformers check on the bundled task.
-- The IOI example uses 10,000 bootstrap draws. Configure and saved results flag insufficient
-  Holm resolution. Sweeps distinguish uncertain direction from overlapping same-sign intervals.
-- Open the induction toy from the gallery for an offline experiment with two planted heads.
-  The model dialog preselects its saved checkpoint and offers a way back once it loads.
-- Guided setup, compact results, visible weak-baseline warnings, intervals and preference
-  flips next to the top estimate. The prompt counter starts at one. Dataset indices stay zero-based.
-- Export numerical evidence or an input-inclusive project with checksums. Split a queue
-  into isolated worker projects.
-- The README is short. The full text it held is now the [handbook](docs/handbook.md).
-- Inspect local Circuit Tracer graphs in Research notes, export component graphs and copy
-  Neuronpedia references for the matching pinned GPT-2 residual SAE.
-- Experimental. Fit and reuse a small cross-layer transcoder on pinned prompts. Inspect
-  signed contributions, reconstruction errors and a live decoder intervention.
-- Experimental. Replay forward patches and ablations across layer workers on one machine,
-  with optional microbatches. The run manifest records stage placement and precision.
-- Graphs and layer workers support standard GPT-2, GPT-NeoX, Llama, Qwen2 and Qwen3 checkpoints.
-- Pythia-70M runs in float64 stages on CPU and CUDA. Differences against older float32
-  results and stock Transformers are in the [validation record](docs/guides/validation.md).
+Tests of a circuit fixed before the measurement, a guided setup with a toy to start on, and
+runs that can be packed up and passed on. Specs are version 7.
+
+### Added
+
+- **Test frozen heads on new prompts.** A finished head sweep can freeze its strongest heads and
+  patch them on another dataset, from Results, with `logogram verify --dataset`, or in Python.
+  Prompt text used in the first run is refused. You can also require different template IDs, and
+  record whether you had already seen results on the new prompts. The IOI guide has a worked
+  example.
+- **Test a frozen circuit.** The heads or edges you choose are patched together and compared with
+  random sets of the same size. Use the same prompts for a first look, or new ones. The report
+  says when frozen edges have no path from the embeddings to the logits.
+- **A direction for the gate.** `gap_direction` asks for a clean score above the corrupt one, for
+  the reverse, or for a gap in either direction.
+- **Guided setup.** Configure can show the choices one step at a time. Advanced shows them all.
+- **A toy to start on.** Open the induction toy from the first screen. It has two planted heads
+  and needs no download. The model dialog selects its model, and leads back to the experiment
+  once it has loaded.
+- **Bundles.** `logogram bundle` and the Export menu save a run as a ZIP with checksums. It holds
+  the numbers alone, or a project with the prompts and notes that can be rerun.
+- **A queue split for several workers.** `logogram queue split` copies the waiting experiments
+  into separate projects and leaves the queue as it is.
+- **Attribution graphs.** Research notes opens Circuit Tracer and Logogram graph files on this
+  machine. Edge results can be exported as such a file. Features of the GPT-2 small residual SAEs
+  can copy their Neuronpedia address.
+- **Cross-layer graphs, experimental.** Fit a small cross-layer transcoder on a run's prompts,
+  trace one held-out prompt, and check the strongest direct feature in the live model.
+- **Runs split by layer, experimental.** `logogram pipeline` and Distributed replay run patching
+  and ablation with the layers in separate workers on one machine. They always use raw weights in
+  float32, and the new run records that. Graphs and split runs read GPT-2, GPT-NeoX, Llama, Qwen2
+  and Qwen3 checkpoints. Pythia-70M computes in float64, and the
+  [validation record](docs/guides/validation.md) gives its differences from float32.
+
+### Changed
+
+- **Specs are version 7.** Version 6 added `gap_direction` and `report_on`, the prompts a
+  verification measures. Version 7 added `frozen`, the edges fixed before a faithfulness curve.
+  Earlier specs still run and give the same results. A spec from a newer Logogram now says to
+  update.
+- **Verifying a split SAE run** patches the features in the order they were found, on the prompts
+  that reported them.
+- **Holm-adjusted p-values say what they can resolve.** Configure and Results warn when a run has
+  too few resamples for any adjusted value below 0.05. The IOI example now uses 10,000.
+- **Sweeps separate a consistent direction from an uncertain one.** Overlapping intervals no
+  longer count as the same effect.
+- **Results leads with the evidence.** The interval and the preference flips stand beside the top
+  estimate, and a weak baseline is named above the numbers and on exported figures.
+- The prompt counter starts at 1. Files still count prompts from 0.
+- The README is shorter. What it held is now in the [handbook](docs/handbook.md).
+- Large faithfulness curves use less memory.
 
 ## 0.8.0 (2026-11-26)
 

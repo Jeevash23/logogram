@@ -31,7 +31,8 @@ the same four, and walks through the first in moving figures.
 joint interventions, replication bundles and worker projects. The [validation record](guides/validation.md)
 lists the measurements made with independent code and what remains untested.
 [Trace a cross-layer feature](guides/native-graphs.md) covers native dictionaries, live
-interventions and layer-sharded GPT-2 execution.
+interventions and runs split by layer across workers on one machine, for GPT-2, GPT-NeoX,
+Llama, Qwen2 and Qwen3.
 
 ## Concepts
 
