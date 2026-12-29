@@ -2,6 +2,51 @@
 
 [Quickstart](../README.md) · [Documentation](README.md) · [Troubleshooting](#troubleshooting)
 
+## What it is for
+
+In *Arrival*, an unfamiliar language is decoded by running small, controlled experiments and
+watching what changes. Interpretability works the same way: replace one activation with its value
+from a different input, remove a direction, add a feature, and measure what happens. Logogram
+makes those experiments visual, fast and rigorous, and asks the questions interpretability asks:
+
+* **Where is it computed?** Which heads, MLPs or positions an answer depends on. Activation
+  patching and ablation (zero, mean, resample, scaled or along a direction), attribution patching
+  with integrated gradients, and direct logit attribution, over residual streams, heads, queries,
+  keys, values, neurons and SAE features.
+* **How does it flow?** Which paths carry the answer, and the circuit they form. Path patching,
+  edge attribution (EAP and EAP-IG) with its faithfulness curve, and ACDC, which finds a circuit
+  by removing edges one at a time.
+* **What does a site represent?** What a part of the model encodes, and whether the model uses
+  it. Linear probes against shuffled-label controls, distributed
+  alignment search, and directions saved in the project and tested by patching along them,
+  removing them, steering along them and reading them out; where a neuron, feature or direction
+  is most active in your own texts; the principal components of activations over prompts or texts;
+  SAEs, published or trained in the project; the logit lens, and a tuned lens trained in the
+  project.
+* **What does adding a direction do?** How the answer moves when the model is pushed along a
+  direction. Steering along a mean difference, an SAE feature or a saved direction, on held-out
+  prompts, against a random direction.
+
+The simplest of these experiments, on the bundled IOI example, copies one attention head's output
+from a prompt where GPT-2 small answers *Mary* into one where it answers *John*, and measures how
+far the answer moves back:
+
+![Activation patching on the IOI example: the clean prompt prefers Mary and the corrupt prompt
+John; with head 9.9's output copied from the clean run into the corrupt run, the answer moves back
+toward Mary by about a sixth of the gap, which is head 9.9's effect](images/activation-patching.svg)
+
+Load GPT-2 (or Llama, Qwen, Gemma, Pythia and others, on a CPU, a GPU or Apple's MPS), set up
+prompt pairs from a task or your own file, run a sweep, watch the results paint onto a map of the
+model, then click a site and see the evidence behind its number.
+
+* **A research instrument, not a demo.** Every number is traceable to the method that produced
+  it: the intervention, baseline, direction, position, metric, normalization, n and confidence
+  interval are always shown.
+* **Local-first.** No account, no cloud, no telemetry. Everything runs on your machine.
+* **Plain files.** Experiments are folders you can commit, share and rerun.
+* **One spec, three front ends.** The app, `logogram run` and the Python API execute the same
+  `spec.json`, and produce identical results on the same machine.
+
 ## Install
 
 Logogram needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
