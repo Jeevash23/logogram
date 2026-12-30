@@ -41,7 +41,7 @@ import type { ResolvedTheme } from "../lib/color";
 import { count, plural } from "../lib/format";
 import { METRICS } from "../lib/metrics";
 import { siteFromSelection } from "../lib/spec";
-import { DEFAULT_FORM, formFromSpec, type FormState } from "../lib/formState";
+import { DEFAULT_FORM, formFromSpec, startingResamples, type FormState } from "../lib/formState";
 import { clearStoredForm, readStoredForm, writeStoredForm, type StoredForm } from "../lib/formDraft";
 import {
   continuesEdit,
@@ -1158,6 +1158,8 @@ export const useStore = create<Store>((set, get) => ({
     const st = get();
     const before = st.form;
     const form = { ...before, ...patch };
+    // Resamples nobody has changed follow the sweep that is chosen.
+    if (patch.bootstrap === undefined && before.bootstrap === startingResamples(before)) form.bootstrap = startingResamples(form);
     if (sameData(form, before)) return;
     const bos = tokenizationKey(analysisContext(st).options);
     let history = st.formHistory;

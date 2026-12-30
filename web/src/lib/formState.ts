@@ -136,6 +136,20 @@ export interface FormState {
   draftId: string | null;
 }
 
+/** A sweep of every head tests them all at once. With 1,000 resamples the smallest Holm-adjusted
+ * p-value over GPT-2 small's 144 heads is 0.29, with 10,000 it is 0.029, for half a second more.
+ * Sweeps of neurons have thousands of sites, where that many resamples take minutes. */
+const HEAD_SWEEP_RESAMPLES = 10_000;
+const OTHER_RESAMPLES = 1000;
+const SWEEPS_HEADS: ReadonlySet<FormState["kind"]> = new Set([
+  "activation_patching", "ablation", "attribution_patching", "direct_logit_attribution", "path_patching",
+]);
+
+/** The resamples an experiment starts with, until the person sets their own. */
+export function startingResamples(form: Pick<FormState, "kind" | "scope">): number {
+  return form.scope.kind === "heads" && SWEEPS_HEADS.has(form.kind) ? HEAD_SWEEP_RESAMPLES : OTHER_RESAMPLES;
+}
+
 export const DEFAULT_FORM: FormState = {
   predictions: null,
   name: "",
@@ -189,7 +203,7 @@ export const DEFAULT_FORM: FormState = {
   metric: "logit_diff",
   klTarget: null,
   normalization: "dataset_gap",
-  bootstrap: 1000,
+  bootstrap: HEAD_SWEEP_RESAMPLES,
   ci: 0.95,
   statSeed: 0,
   cluster: null,

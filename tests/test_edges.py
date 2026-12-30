@@ -967,7 +967,10 @@ def test_frozen_edge_circuit_reuses_explicit_ids_on_new_prompts(
     assert curve["frozen_indices"] == selected
     assert curve["counts"] == [3] and curve["draws"] == 2
     assert len(curve["per_prompt"]["strongest"][0]) == 8
-    assert curve["every"]["faithfulness"]["mean"] == pytest.approx(1, abs=1e-4)
+    # Every edge patched is the clean run. In logits, because the tiny model's gap can be close to
+    # zero (0.002 with the lowest versions), and dividing by it makes rounding look large.
+    gap = result.summary["baseline"]["gap"]["mean"]
+    assert (curve["every"]["faithfulness"]["mean"] - 1) * gap == pytest.approx(0, abs=1e-6)
     assert result.spec.dataset.sha256 != discovery.spec.dataset.sha256
     assert lg.load_run(project, result.id).spec == result.spec
     for bad in ([2, 2], [100000], []):

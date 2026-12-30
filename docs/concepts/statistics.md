@@ -44,7 +44,8 @@ miss zero even if no head mattered. So every sweep also reports, for each site:
 
 With B resamples and m finite tests the smallest possible Holm-adjusted value is
 `min(1, 2m / (B + 1))`. For 144 heads, 1,000 resamples give a floor of 0.288. At least
-5,760 draws are required to get below 0.05. The bundled IOI example uses 10,000.
+5,760 draws are required to get below 0.05. A new sweep of heads in Configure starts at 10,000, as
+the bundled IOI example does. Other sweeps start at 1,000.
 More draws improve numerical resolution. They cannot add independent observations.
 
 A site whose band excludes zero, or whose q-value is small, is a finding that survives the number
