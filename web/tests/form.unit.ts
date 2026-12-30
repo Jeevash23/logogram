@@ -68,7 +68,7 @@ test("rapid edits to the same field are one step; other fields and pauses start 
     store.undoForm();
     expect(useStore.getState().form.kind).toBe("activation_patching");
     store.undoForm();
-    expect(useStore.getState().form.bootstrap).toBe(1000);
+    expect(useStore.getState().form.bootstrap).toBe(10_000);
     expect(useStore.getState().form.notes).toBe("The heads");
     store.undoForm();
     expect(useStore.getState().form).toEqual(DEFAULT_FORM);
@@ -129,4 +129,23 @@ test("undoing a staged configuration puts the sites back in the tray", () => {
   } finally {
     store.leaveProject();
   }
+});
+
+test("a new head sweep starts with 10,000 resamples, and a number somebody set stays", () => {
+  const store = fresh();
+  const now = () => useStore.getState().form.bootstrap;
+  store.replaceForm({ ...DEFAULT_FORM });
+  expect(now()).toBe(10_000);
+  store.setForm({ scope: { kind: "neurons", layers: [0], position: { kind: "all" } } });
+  expect(now()).toBe(1000);
+  store.setForm({ scope: { kind: "heads", position: { kind: "all" } } });
+  expect(now()).toBe(10_000);
+  store.setForm({ kind: "edge_attribution" });
+  expect(now()).toBe(1000);
+  store.setForm({ kind: "ablation" });
+  store.setForm({ bootstrap: 2500 });
+  store.setForm({ scope: { kind: "neurons", layers: [0], position: { kind: "all" } } });
+  expect(now()).toBe(2500);
+  store.setForm({ scope: { kind: "heads", position: { kind: "all" } } });
+  expect(now()).toBe(2500);
 });

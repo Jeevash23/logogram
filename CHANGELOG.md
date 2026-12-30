@@ -2,7 +2,7 @@
 
 What changed in each version of Logogram.
 
-## Unreleased
+## 0.9.0 (2026-12-30)
 
 Tests of a circuit fixed before the measurement, a guided setup with a toy to start on, and
 runs that can be packed up and passed on. Specs are version 7.
@@ -52,6 +52,10 @@ runs that can be packed up and passed on. Specs are version 7.
 
 ### Changed
 
+- **A new sweep of heads starts at 10,000 resamples.** At 1,000, no Holm-adjusted p-value over
+  GPT-2 small's 144 heads could be below 0.29, whatever the effect. At 10,000 the lowest is 0.029,
+  and the statistics take about half a second longer. Other sweeps still start at 1,000, a number
+  you set stays as you set it, and saved specs run as they are.
 - **Specs are version 7.** Version 6 added `gap_direction` and `report_on`, the prompts a
   verification measures. Version 7 added `frozen`, the edges fixed before a faithfulness curve.
   Earlier specs still run and give the same results. A spec from a newer Logogram now says to

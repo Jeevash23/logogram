@@ -51,7 +51,7 @@ test("the default form builds a version 3 spec that states every choice", () => 
     experiment: { kind: "activation_patching", direction: "clean_to_corrupt" },
     scope: { kind: "heads", position: { kind: "all" } },
     metric: { kind: "logit_diff", normalization: "dataset_gap" },
-    statistics: { bootstrap: 1000, ci: 0.95, seed: 0, cluster: null, cross: null },
+    statistics: { bootstrap: 10_000, ci: 0.95, seed: 0, cluster: null, cross: null },
     execution: { batch_size: 64 },
     gate: null,
     predictions: null,
@@ -109,7 +109,7 @@ test("the bootstrap resamples clusters only of a field every prompt has", () => 
   ];
   const facts = datasetFacts(dataset(records), null);
   expect(facts?.fields).toEqual([{ field: "template", clusters: 2 }, { field: "pattern", clusters: 2 }]);
-  expect(built(form({ cluster: "template" }), { facts }).statistics).toEqual({ bootstrap: 1000, ci: 0.95, seed: 0, cluster: "template", cross: null });
+  expect(built(form({ cluster: "template" }), { facts }).statistics).toEqual({ bootstrap: 10_000, ci: 0.95, seed: 0, cluster: "template", cross: null });
   expect(refused(form({ cluster: "only" }), { facts })).toContain("Not every prompt has “only”");
   // The first two prompts share one template: one cluster, nothing to resample.
   expect(refused(form({ cluster: "template", limit: 2 }), { facts: datasetFacts(dataset(records), 2) })).toContain("there is one cluster");
@@ -139,7 +139,7 @@ test("the controls are stated in the spec: a gate, a crossed bootstrap, donors b
 
   // A second field is crossed with the first, and read only beside one.
   const crossed = built(form({ cluster: "template", cross: "pattern" }), { facts });
-  expect(crossed.statistics).toEqual({ bootstrap: 1000, ci: 0.95, seed: 0, cluster: "template", cross: "pattern" });
+  expect(crossed.statistics).toEqual({ bootstrap: 10_000, ci: 0.95, seed: 0, cluster: "template", cross: "pattern" });
   expect(formFromSpec(crossed).cross).toBe("pattern");
   expect(built(form({ cluster: null, cross: "pattern" }), { facts }).statistics.cross).toBeNull();
   expect(refused(form({ cluster: "template", cross: "template" }), { facts })).toContain("already over template");
